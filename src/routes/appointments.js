@@ -162,27 +162,26 @@ function minutesToTime(mins) {
  * ils vont finalement tomber.
  */
 async function getBarberBusyMinutesToday(barberId) {
+  // Règle du salon : le chrono ne RETIRE jamais un créneau. Le retard sur un RDV (client en cours qui dépasse, RDV
+  // dont l'heure est passée pas encore lancé) ne bloque plus rien : c'est le coiffeur qui gère. Le chrono sert
+  // seulement à LIBÉRER du temps quand un RDV est terminé en avance (voir busyRanges).
+  // Seuls comptent les clients SANS RDV (borne / file d'attente) : ils n'ont pas de plage dans l'agenda, on garde le
+  // coiffeur occupé pendant la durée PRÉVUE de leur prestation (sans dépassement), pour ne pas laisser réserver
+  // en ligne pendant qu'il les coiffe.
   const [rows] = await pool.query(
-    `SELECT status, start_at, checkin_at, total_duration_min FROM queue
-     WHERE barber_id = ? AND status IN ('waiting', 'in_progress')`,
+    `SELECT status, start_at, checkin_at, total_duration_min FROM queue WHERE barber_id = ? AND status IN ('waiting', 'in_progress')
+       AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.promoted_queue_id = queue.id)`,
     [barberId]
   );
-  const OVERRUN_BUFFER_MIN = 5;
   const nowMs = Date.now();
   let busy = 0;
   rows.forEach((r) => {
     if (r.status === 'in_progress') {
       const elapsedMin = r.start_at ? (nowMs - new Date(r.start_at + 'Z').getTime()) / 60000 : 0;
       const remaining = (r.total_duration_min || 0) - elapsedMin;
-      busy += remaining > 0 ? remaining : OVERRUN_BUFFER_MIN;
+      if (remaining > 0) busy += remaining;
     } else {
-      // 'waiting' : ne compte comme charge immédiate QUE si l'heure
-      // prévue est déjà arrivée (file d'attente réelle / RDV en
-      // retard pas encore démarré). Un RDV futur pas encore dû
-      // (ex: 18h35 alors qu'il est 18h06) n'occupe PAS le coiffeur
-      // maintenant - sa plage est déjà bloquée séparément via
-      // busyRanges au bon horaire, inutile (et faux) de la compter
-      // deux fois en avance.
+      // 'waiting' : compte seulement s'il est déjà là (heure d'arrivée passée).
       const due = r.checkin_at ? new Date(r.checkin_at + 'Z').getTime() <= nowMs : true;
       if (due) busy += r.total_duration_min || 0;
     }
