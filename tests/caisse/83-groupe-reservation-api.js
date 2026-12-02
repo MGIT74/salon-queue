@@ -53,6 +53,7 @@ function fakeQuery(sql, params) {
   if (/^DELETE FROM appointments WHERE id IN/.test(sql)) { state.deleted.push(...params[0]); state.appts = state.appts.filter((a) => !params[0].includes(a.id)); return [{ affectedRows: params[0].length }]; }
   if (/SELECT id, salon_id, group_id FROM appointments WHERE cancel_token/.test(sql)) { const a = state.appts.find((x) => x.cancel_token === params[0]); return [[a && { id: a.id, salon_id: 'S', group_id: a.group_id }]]; }
   if (/FROM appointments WHERE group_id = \?/.test(sql)) return [state.appts.filter((a) => a.group_id === params[0] && a.status === 'confirmed').map((a) => ({ id: a.id, salon_id: 'S', scheduled_at: a.scheduled_at, promoted_queue_id: null, gift_card_id: null }))];
+  if (/^UPDATE appointments SET status = 'cancelled', cancelled_by = 'client'/.test(sql)) { const a = state.appts.find((x) => x.id === params[0]); a.status = 'cancelled'; return [{ affectedRows: 1 }]; }
   if (/^UPDATE appointments SET status = \?/.test(sql)) { const a = state.appts.find((x) => x.id === params[1]); a.status = params[0]; return [{ affectedRows: 1 }]; }
   if (/^UPDATE appointments SET promoted_queue_id/.test(sql)) { const a = state.appts.find((x) => x.id === params[1]); a.promoted_queue_id = params[0]; return [{ affectedRows: 1 }]; }
   if (/^INSERT INTO queue/.test(sql)) { state.queue.push(params); return [{ affectedRows: 1 }]; }

@@ -212,6 +212,7 @@ const suite = [
   ['189-ticket-code-carte-cadeau.js', false, ['exit']],
   ['190-email-cadeau-reservation-en-ligne.js', false, ['exit']],
   ['191-email-fidelite-compte.js', false, ['exit']],
+  ['192-chrono-ne-bloque-pas.js', false, ['exit']],
 ];
 
 let bad = 0;
