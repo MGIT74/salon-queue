@@ -225,5 +225,5 @@ node tests/caisse/188-tiroir-compte-client.js  # Tiroirs : compte client / proch
 node tests/caisse/189-ticket-code-carte-cadeau.js  # Carte cadeau vendue : code imprimé après le ticket (coupe, code en grand) ; vente normale inchangée
 node tests/caisse/190-email-cadeau-reservation-en-ligne.js  # Email « Votre cadeau » : réservation en ligne (compte -> Mes cadeaux, ou code) + bouton, et au salon
 node tests/caisse/191-email-fidelite-compte.js  # Email d'activation fidélité : carte liée à l'email, bouton Voir ma carte / Créer mon compte (email pré-rempli), récompenses
-node tests/caisse/192-chrono-ne-bloque-pas.js  # Le chrono ne retire jamais un créneau libre (retard sur un RDV) ; client sans RDV = durée prévue sans dépassement
+node tests/caisse/192-chrono-ne-bloque-pas.js  # Le chrono ne retire jamais un créneau libre : ni le retard sur un RDV, ni les clients sans RDV de la borne
 ```
