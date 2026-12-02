@@ -1,6 +1,6 @@
 // Règle du salon : le chrono ne RETIRE jamais un créneau libre (agenda ET en ligne) - le retard sur un RDV, c'est le
 // coiffeur qui le gère. Il sert seulement à en AJOUTER (RDV terminé en avance : test 164).
-// Les clients SANS RDV (borne) gardent le coiffeur occupé pendant la durée PRÉVUE de leur prestation, sans dépassement.
+// Les clients SANS RDV (borne) ne retirent pas non plus de créneau : ils attendent au salon, le coiffeur gère.
 // Vidéo client : Emin, Valentin (16:55-17:20) pas encore terminé à 17:15, trou « Libre · 25 min » jusqu'à 17:45 ->
 // « Aucun créneau disponible ». Vraie base + vrai serveur (port 3999), aujourd'hui.
 process.env.DB_HOST = process.env.DB_HOST || '127.0.0.1';
@@ -64,20 +64,15 @@ const KEYS = ['rdv_buffer_min', 'rdv_min_lead_min', 'rdv_slot_step_min'];
     st = await slots(true); pub = await slots(false);
     check('agenda + en ligne : le trou reste proposé', st.includes(hm(gap)) && pub.includes(hm(gap)), pub.filter((t) => t >= hm(N) && t <= hm(next + 15)).join(','));
 
-    // [C] Client SANS RDV (borne) en cours depuis 5 min pour 30 min : le coiffeur est occupé ~25 min -> trou caché.
+    // [C] Clients SANS RDV (borne) : un en cours + deux qui attendent -> aucun créneau retiré.
     await clean();
-    await pool.query("INSERT INTO appointments (id, salon_id, barber_id, client_name, service_id, scheduled_at, status, cancel_token) VALUES ('t192-a2','s1','b1','T192 suivant','sv1',?,'confirmed','tok192b')", [DAY + ' ' + hm(N + 60) + ':00']);
-    await pool.query("INSERT INTO queue (id, salon_id, client_name, service_id, barber_id, status, checkin_at, start_at, total_duration_min) VALUES ('t192-q2','s1','T192 borne','sv1','b1','in_progress', UTC_TIMESTAMP() - INTERVAL 10 MINUTE, UTC_TIMESTAMP() - INTERVAL 5 MINUTE, 30)");
-    console.log('\n[C] Client sans RDV (borne) en cours : occupe le coiffeur pour la durée prévue');
-    st = await slots(true);
-    const firstAfter = st.find((t) => t > hm(N));
-    check('pas de créneau avant la fin prévue de sa coupe (~' + hm(N + 25) + ')', firstAfter && firstAfter >= hm(N + 24), firstAfter);
-    // [D] Client sans RDV qui DÉPASSE (commencé il y a 40 min pour 30) : son dépassement ne bloque pas.
-    await pool.query("UPDATE queue SET start_at = UTC_TIMESTAMP() - INTERVAL 40 MINUTE WHERE id = 't192-q2'");
-    st = await slots(true);
-    const f2 = st.find((t) => t > hm(N));
-    console.log('\n[D] Client sans RDV qui dépasse son temps');
-    check('son dépassement ne retire aucun créneau (1er créneau dans les 15 min)', f2 && f2 <= hm(N + 15), f2);
+    await pool.query("INSERT INTO queue (id, salon_id, client_name, service_id, barber_id, status, checkin_at, start_at, total_duration_min) VALUES ('t192-q2','s1','T192 borne 1','sv1','b1','in_progress', UTC_TIMESTAMP() - INTERVAL 10 MINUTE, UTC_TIMESTAMP() - INTERVAL 5 MINUTE, 30)");
+    await pool.query("INSERT INTO queue (id, salon_id, client_name, service_id, barber_id, status, checkin_at, total_duration_min) VALUES ('t192-q3','s1','T192 borne 2','sv1','b1','waiting', UTC_TIMESTAMP() - INTERVAL 8 MINUTE, 30), ('t192-q4','s1','T192 borne 3','sv1','b1','waiting', UTC_TIMESTAMP() - INTERVAL 2 MINUTE, 30)");
+    console.log('\n[C] Clients sans RDV de la borne (1 en cours, 2 qui attendent)');
+    st = await slots(true); pub = await slots(false);
+    const f1 = st.find((t) => t > hm(N)), f2 = pub.find((t) => t > hm(N));
+    check('agenda : premier créneau dans les 15 min', f1 && f1 <= hm(N + 15), f1);
+    check('en ligne : premier créneau dans les 15 min', f2 && f2 <= hm(N + 15), f2);
   } finally {
     await clean();
     await pool.query("DELETE FROM barber_schedules WHERE barber_id = 'b1'");

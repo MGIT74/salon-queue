@@ -151,45 +151,6 @@ function minutesToTime(mins) {
 }
 
 /**
- * Estime le nombre de minutes avant que ce coiffeur soit REELLEMENT
- * libre, en tenant compte de sa file d'attente ACTUELLE (coupe en
- * cours + clients deja en attente qui lui sont explicitement
- * assignes, sans-RDV ou RDV deja promus confondus) - c'est ce qui
- * synchronise la prise de RDV en ligne avec la vraie charge du salon,
- * pour ne jamais proposer un creneau deja pris par l'affluence sans
- * RDV. Les clients "premier disponible" (barber_id NULL) ne sont pas
- * comptes ici : on ne peut pas savoir a l'avance sur quel coiffeur
- * ils vont finalement tomber.
- */
-async function getBarberBusyMinutesToday(barberId) {
-  // Règle du salon : le chrono ne RETIRE jamais un créneau. Le retard sur un RDV (client en cours qui dépasse, RDV
-  // dont l'heure est passée pas encore lancé) ne bloque plus rien : c'est le coiffeur qui gère. Le chrono sert
-  // seulement à LIBÉRER du temps quand un RDV est terminé en avance (voir busyRanges).
-  // Seuls comptent les clients SANS RDV (borne / file d'attente) : ils n'ont pas de plage dans l'agenda, on garde le
-  // coiffeur occupé pendant la durée PRÉVUE de leur prestation (sans dépassement), pour ne pas laisser réserver
-  // en ligne pendant qu'il les coiffe.
-  const [rows] = await pool.query(
-    `SELECT status, start_at, checkin_at, total_duration_min FROM queue WHERE barber_id = ? AND status IN ('waiting', 'in_progress')
-       AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.promoted_queue_id = queue.id)`,
-    [barberId]
-  );
-  const nowMs = Date.now();
-  let busy = 0;
-  rows.forEach((r) => {
-    if (r.status === 'in_progress') {
-      const elapsedMin = r.start_at ? (nowMs - new Date(r.start_at + 'Z').getTime()) / 60000 : 0;
-      const remaining = (r.total_duration_min || 0) - elapsedMin;
-      if (remaining > 0) busy += remaining;
-    } else {
-      // 'waiting' : compte seulement s'il est déjà là (heure d'arrivée passée).
-      const due = r.checkin_at ? new Date(r.checkin_at + 'Z').getTime() <= nowMs : true;
-      if (due) busy += r.total_duration_min || 0;
-    }
-  });
-  return busy;
-}
-
-/**
  * Calcule les créneaux disponibles d'UN coiffeur pour une date et une
  * durée données — à partir de ses horaires (barber_schedules), ses
  * congés (barber_leaves), les RDV déjà pris ce jour-là, ET (pour
@@ -353,17 +314,11 @@ async function computeSlotsForBarber(barberId, dateStr, durationMin, rdvSettings
     // Décalage de 5 min depuis l'agenda : seulement « pas dans le passé » (le retard du chrono ne compte pas).
     nowMin = paris.minutes - 1;
   } else if (isToday) {
-    // Coiffeur sans chrono/file d'attente en temps reel (timer_enabled=0,
-    // ex. loueur de fauteuil independant) : on ne consulte PAS son
-    // eventuel retard reel, la reservation reste un calcul classique
-    // horaires + duree uniquement.
-    const [[barberRow]] = await pool.query('SELECT timer_enabled FROM barbers WHERE id = ?', [barberId]);
-    if (!barberRow || barberRow.timer_enabled) {
-      const busyMin = await getBarberBusyMinutesToday(barberId);
-      nowMin = paris.minutes + busyMin + leadMin;
-    } else {
-      nowMin = paris.minutes + leadMin;
-    }
+    // Règle du salon : le chrono ne RETIRE jamais un créneau. Ni le retard sur un RDV (client en cours qui dépasse,
+    // RDV dont l'heure est passée pas encore lancé), ni les clients sans RDV de la borne (ils attendent au salon,
+    // ne sont pas proposés en ligne) : c'est le coiffeur qui gère. Seule limite : pas dans le passé (+ délai minimum
+    // en ligne). Le chrono sert seulement à LIBÉRER du temps quand un RDV est terminé en avance (voir busyRanges).
+    nowMin = paris.minutes + leadMin;
   }
 
   // Une seule heure précise à vérifier (décalage de 5 min), hors du pas des créneaux.
