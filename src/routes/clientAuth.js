@@ -91,11 +91,18 @@ router.post('/signup', signupRateLimiter('client-signup'), wrap(async (req, res)
   // l'avait retire de cette requete : sur une base STRICTE (neuve - c'est le cas de la production) l'inscription
   // repondait 500 "Erreur interne du serveur" (Field 'owner_id' doesn't have a default value). Le client appartient
   // au proprietaire de SON salon.
-  await pool.query(
-    `INSERT INTO clients (id, owner_id, salon_id, name, email, phone, password_hash, verify_token, verify_token_expires, terms_accepted_at, terms_version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
-    [id, req.salon.owner_id, salonId, name, email, phone, passwordHash, verifyToken, verifyExpires, TERMS_VERSION]
-  );
+  try {
+    await pool.query(
+      `INSERT INTO clients (id, owner_id, salon_id, name, email, phone, password_hash, verify_token, verify_token_expires, terms_accepted_at, terms_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
+      [id, req.salon.owner_id, salonId, name, email, phone, passwordHash, verifyToken, verifyExpires, TERMS_VERSION]
+    );
+  } catch (err) {
+    // Deux inscriptions envoyées en même temps (double clic, réseau lent) : la première a créé le compte, la seconde
+    // bute sur l'unicité salon + email. Même réponse que la vérification ci-dessus, pas une « Erreur interne ».
+    if (err && err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
+    throw err;
+  }
 
   // Le compte est cree dans tous les cas ; mais le client doit confirmer son email pour pouvoir se connecter. Si
   // l'envoi echoue (SMTP non configure pour ce salon : Dashboard > Reglages), on le DIT : sinon l'ecran affirmait

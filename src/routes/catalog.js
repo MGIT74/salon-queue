@@ -265,7 +265,9 @@ router.post('/products', requireAdmin, wrap(async (req, res) => {
   const catId = await normalizeCategoryId(req.salon.id, 'products', req.body.category_id);
   if (catId === false) return res.status(400).json({ error: 'Catégorie inconnue' });
   const onlineBookable = req.body.online_bookable === undefined ? 1 : (req.body.online_bookable ? 1 : 0);
-  const id = await uniqueId('products', slugify(name));
+  // products.id ne prend que 36 caractères (les prestations / suppléments : 60) : un nom long donnait
+  // « Data too long for column 'id' ». Base raccourcie à 30 (+ « _N » si le nom existe déjà) ; le nom reste complet.
+  const id = await uniqueId('products', slugify(name).slice(0, 30).replace(/_+$/, '') || 'item');
   try {
     await pool.query(
       'INSERT INTO products (id, salon_id, name, price_cents, category, sort_order, stock_enabled, stock_quantity, barcode, vat_rate_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

@@ -226,4 +226,5 @@ node tests/caisse/189-ticket-code-carte-cadeau.js  # Carte cadeau vendue : code 
 node tests/caisse/190-email-cadeau-reservation-en-ligne.js  # Email « Votre cadeau » : réservation en ligne (compte -> Mes cadeaux, ou code) + bouton, et au salon
 node tests/caisse/191-email-fidelite-compte.js  # Email d'activation fidélité : carte liée à l'email, bouton Voir ma carte / Créer mon compte (email pré-rempli), récompenses
 node tests/caisse/192-chrono-ne-bloque-pas.js  # Le chrono ne retire jamais un créneau libre : ni le retard sur un RDV, ni les clients sans RDV de la borne
+node tests/caisse/193-erreurs-super-admin.js  # Inscription en double -> « compte existe déjà » (pas d'erreur interne) ; produit au nom long créé
 ```
