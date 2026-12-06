@@ -1468,7 +1468,22 @@ function showIdleScreen() {
   resetForm();
   renderIdleWait();
   document.getElementById('idle-screen').classList.remove('off');
+  reloadCatalogQuietly();
 }
+
+// Le catalogue (prestations, suppléments, produits, réglages) n'était chargé qu'au démarrage de la borne : une
+// prestation modifiée dans l'admin (nom, prix, durée, image, ajout, archivage) n'apparaissait qu'au redémarrage.
+// On le recharge à chaque retour à l'écran d'accueil (entre deux clients) et toutes les 5 min tant que la borne
+// attend : jamais pendant qu'un client choisit. Échec réseau : on garde l'ancien catalogue, sans message.
+var CATALOG_RELOAD_MS = 5 * 60 * 1000, catalogReloading = false;
+function reloadCatalogQuietly() {
+  if (catalogReloading) return;
+  catalogReloading = true;
+  loadCatalog().then(refresh).catch(function () {}).then(function () { catalogReloading = false; });
+}
+setInterval(function () {
+  if (!document.getElementById('idle-screen').classList.contains('off')) reloadCatalogQuietly();
+}, CATALOG_RELOAD_MS);
 
 function resetIdleTimer() {
   if (idleTimeoutId) clearTimeout(idleTimeoutId);

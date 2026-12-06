@@ -214,6 +214,7 @@ const suite = [
   ['191-email-fidelite-compte.js', false, ['exit']],
   ['192-chrono-ne-bloque-pas.js', false, ['exit']],
   ['193-erreurs-super-admin.js', false, ['exit']],
+  ['194-borne-catalogue-a-jour.js', false, ['exit']],
 ];
 
 let bad = 0;
