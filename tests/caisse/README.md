@@ -228,4 +228,5 @@ node tests/caisse/191-email-fidelite-compte.js  # Email d'activation fidélité 
 node tests/caisse/192-chrono-ne-bloque-pas.js  # Le chrono ne retire jamais un créneau libre : ni le retard sur un RDV, ni les clients sans RDV de la borne
 node tests/caisse/193-erreurs-super-admin.js  # Inscription en double -> « compte existe déjà » (pas d'erreur interne) ; produit au nom long créé
 node tests/caisse/194-borne-catalogue-a-jour.js  # Borne : catalogue rechargé au retour à l'accueil et toutes les 5 min (prestation modifiée visible sans redémarrer)
+node tests/caisse/195-rdv-code-recommencer-faute-email.js  # Code RDV : recommencer (même email) ne bloque plus le créneau ; faute de frappe email -> correction proposée
 ```

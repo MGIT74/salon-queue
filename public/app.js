@@ -1923,6 +1923,35 @@ function isValidEmailStr(v) {
   var e = String(v == null ? '' : v).trim();
   return e.length <= 254 && /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[A-Za-z]{2,}$/.test(e) && !/\.\./.test(e);
 }
+/* ===== Faute de frappe dans le domaine d'un email (« gmail.con », « hotmial.fr ») =====
+   Le code de vérification partait vers une adresse qui n'existe pas, sans que le client le sache.
+   Renvoie l'adresse corrigée (« prenom@gmail.com ») si le domaine ressemble de très près à un domaine courant
+   sans en être un, sinon ''. Le client garde toujours le dernier mot (« Non, garder »). */
+var COMMON_EMAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.fr', 'outlook.com', 'outlook.fr', 'live.com', 'live.fr',
+  'msn.com', 'yahoo.com', 'yahoo.fr', 'orange.fr', 'wanadoo.fr', 'free.fr', 'sfr.fr', 'neuf.fr', 'bbox.fr', 'laposte.net',
+  'icloud.com', 'me.com', 'mac.com', 'gmx.fr', 'gmx.com', 'aol.com', 'aol.fr', 'protonmail.com', 'proton.me', 'bluewin.ch', 'skynet.be'];
+function editDistance(a, b) {
+  var prev = [], cur, i, j;
+  for (j = 0; j <= b.length; j++) prev[j] = j;
+  for (i = 1; i <= a.length; i++) {
+    cur = [i];
+    for (j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function emailTypoSuggestion(email) {
+  var e = String(email == null ? '' : email).trim().toLowerCase();
+  var at = e.lastIndexOf('@');
+  if (at < 1) return '';
+  var local = String(email).trim().slice(0, at), domain = e.slice(at + 1);
+  if (!domain || COMMON_EMAIL_DOMAINS.indexOf(domain) !== -1) return '';
+  var best = '', bestD = 99;
+  COMMON_EMAIL_DOMAINS.forEach(function (d) { var x = editDistance(domain, d); if (x < bestD) { bestD = x; best = d; } });
+  var max = best.length <= 7 ? 1 : 2;   // domaines courts (free.fr, sfr.fr) : 1 lettre d'écart seulement
+  return best && bestD > 0 && bestD <= max ? local + '@' + best : '';
+}
+
 function isValidPhoneStr(v) {
   var s = String(v == null ? '' : v).trim();
   if (!/^\+?[0-9 ().\-/]+$/.test(s)) return false;

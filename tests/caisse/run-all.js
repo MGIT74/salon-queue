@@ -215,6 +215,7 @@ const suite = [
   ['192-chrono-ne-bloque-pas.js', false, ['exit']],
   ['193-erreurs-super-admin.js', false, ['exit']],
   ['194-borne-catalogue-a-jour.js', false, ['exit']],
+  ['195-rdv-code-recommencer-faute-email.js', false, ['exit']],
 ];
 
 let bad = 0;
