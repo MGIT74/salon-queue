@@ -298,7 +298,7 @@ async function computeSlotsForBarber(barberId, dateStr, durationMin, rdvSettings
   if (!opts.ignoreBreaks) breaks.forEach((b) => busyRanges.push([timeToMinutes(b.start_time), timeToMinutes(b.end_time)]));
   // Creneaux deja choisis (pas encore enregistres) par les autres personnes d'une reservation de groupe.
   (opts.extraBusy || []).forEach((r) => busyRanges.push(r));
-  // Créneaux gardés pendant qu'un client vérifie son email par code (60 s par code), sauf le sien.
+  // Créneaux gardés pendant qu'un client vérifie son email par code (5 min par code), sauf le sien.
   (await verificationHolds(barberId, dateStr, opts.excludeVerificationId)).forEach((r) => busyRanges.push([r[0], r[1] + bufferMin]));
 
   const startMin = timeToMinutes(schedule.start_time);
@@ -916,10 +916,10 @@ async function bookSingle(req, res) {
 
 /* ---------- RDV en ligne sans compte : vérification de l'email par code à 6 chiffres ----------
    Le client sans compte reçoit un code par email ; le RDV n'est enregistré qu'avec le bon code. Le créneau est
-   gardé pendant les 60 s de validité du code ; 3 codes au plus (le 1er + 2 renvois) et 3 essais par code ;
+   gardé pendant les 5 min de validité du code ; 3 codes au plus (le 1er + 2 renvois) et 3 essais par code ;
    ensuite le créneau est rendu aux autres clients. Les clients connectés à leur compte (email déjà vérifié)
    et les RDV pris par le salon ne sont pas concernés. Réglage rdv_guest_email_code = '0' : désactivé. */
-const CODE_TTL_SEC = 60, CODE_MAX_SENDS = 3, CODE_MAX_ATTEMPTS = 3;
+const CODE_TTL_SEC = 300, CODE_MAX_SENDS = 3, CODE_MAX_ATTEMPTS = 3;
 const codeHash = (id, code) => crypto.createHash('sha256').update(id + ':' + String(code)).digest('hex');
 
 /** Le client qui réserve a-t-il le droit de ne pas passer par le code ? */
@@ -982,7 +982,7 @@ async function sendCodeEmail(req, v, code, summary) {
 }
 function newCode() { return String(crypto.randomInt(0, 1000000)).padStart(6, '0'); }
 
-// 1) Le client demande son code : la réservation est vérifiée à blanc, le créneau gardé 60 s, le code envoyé.
+// 1) Le client demande son code : la réservation est vérifiée à blanc, le créneau gardé 5 min, le code envoyé.
 router.post('/verify/start', bookingRateLimiter, wrap(withBookingLock(async (req, res) => {
   const kind = req.body.kind === 'group' ? 'group' : 'single';
   const body = req.body.booking && typeof req.body.booking === 'object' ? req.body.booking : null;
@@ -1012,7 +1012,7 @@ router.post('/verify/start', bookingRateLimiter, wrap(withBookingLock(async (req
   res.json({ ok: true, verification_id: id, email: v.email, expires_in: CODE_TTL_SEC, sends_left: CODE_MAX_SENDS - 1, attempts_left: CODE_MAX_ATTEMPTS });
 })));
 
-// 2) Pas reçu / expiré / trop d'essais : nouveau code (3 codes en tout), le créneau est revérifié et regardé 60 s.
+// 2) Pas reçu / expiré / trop d'essais : nouveau code (3 codes en tout), le créneau est revérifié et regardé 5 min.
 router.post('/verify/resend', codeRateLimiter, wrap(withBookingLock(async (req, res) => {
   const [[v]] = await pool.query('SELECT * FROM booking_verifications WHERE id = ? AND salon_id = ?', [String(req.body.verification_id || ''), req.salon.id]);
   if (!v || v.status !== 'pending') return res.status(410).json({ code: 'closed', error: 'Cette vérification est terminée : recommencez la réservation.' });
@@ -1045,7 +1045,7 @@ router.post('/verify/confirm', codeRateLimiter, wrap(withBookingLock(async (req,
   );
   if (!v || v.status !== 'pending') return res.status(410).json({ code: 'closed', error: 'Cette vérification est terminée : recommencez la réservation.' });
   const sendsLeft = Math.max(0, CODE_MAX_SENDS - v.sends);
-  if (Number(v.is_expired)) return res.status(410).json({ code: 'expired', sends_left: sendsLeft, error: 'Les 60 secondes sont écoulées : ce code ne marche plus.' });
+  if (Number(v.is_expired)) return res.status(410).json({ code: 'expired', sends_left: sendsLeft, error: 'Les 5 minutes sont écoulées : ce code ne marche plus.' });
   if (!v.code_hash) return res.status(400).json({ code: 'locked', attempts_left: 0, sends_left: sendsLeft, error: 'Trop d\'essais : demandez un nouveau code.' });
   const code = String(req.body.code || '').replace(/\D/g, '');
   if (code.length !== 6 || codeHash(v.id, code) !== v.code_hash) {

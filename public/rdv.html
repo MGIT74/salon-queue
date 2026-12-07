@@ -447,7 +447,7 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
       <h2>Vérifiez votre email</h2>
       <p class="vf-sub">Nous avons envoyé un code à 6 chiffres à<br><b id="vf-email"></b> · <button type="button" class="link-btn" onclick="vfBack()">Modifier</button></p>
       <div class="vf-boxes" id="vf-boxes" role="group" aria-label="Code à 6 chiffres"></div>
-      <div class="vf-timer" id="vf-timer"><span class="vf-pill"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M10 2h4"/></svg><span id="vf-left">1:00</span></span><span>Code valable 60 secondes · votre créneau est gardé pendant ce temps</span></div>
+      <div class="vf-timer" id="vf-timer"><span class="vf-pill"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M10 2h4"/></svg><span id="vf-left">5:00</span></span><span>Code valable 5 minutes · votre créneau est gardé pendant ce temps</span></div>
       <div class="vf-msg" id="vf-msg" role="alert"></div>
       <button type="button" class="go vf-new" id="vf-new" style="display:none" onclick="vfResend()">Recevoir un nouveau code</button>
       <div class="vf-resend" id="vf-resend"></div>
@@ -1380,7 +1380,7 @@ function submitGroup() {
 }
 
 /* ---------- RDV sans compte : verification de l'email par code a 6 chiffres ----------
-   vfStart envoie la reservation au serveur, qui la verifie a blanc, garde le creneau 60 s et envoie le code.
+   vfStart envoie la reservation au serveur, qui la verifie a blanc, garde le creneau 5 min et envoie le code.
    Le bon code enregistre le RDV (onDone recoit la meme reponse qu'avant). 3 codes au plus, 3 essais par code. */
 var vf = null;   // { id, kind, back, onDone, expiresAt, sendsLeft, timer, busy }
 function vfStart(kind, body, back, onDone) {
@@ -1411,7 +1411,7 @@ function vfArm(sec) {
   document.getElementById('vf-new').style.display = 'none';
   document.getElementById('vf-timer').style.display = '';
   vfResendLine();
-  vf.expiresAt = Date.now() + (sec || 60) * 1000;
+  vf.expiresAt = Date.now() + (sec || 300) * 1000;
   if (vf.timer) clearInterval(vf.timer);
   vf.timer = setInterval(vfTick, 250); vfTick();
   setTimeout(function () { var f = vfInputs()[0]; if (f) f.focus(); }, 60);
@@ -1437,7 +1437,7 @@ function vfLockBoxes() {
   vfInputs().forEach(function (i) { i.disabled = true; });
   document.getElementById('vf-timer').style.display = 'none';
 }
-// Code expire (60 s) ou trop d'essais : nouveau code si il en reste, sinon le creneau est libere.
+// Code expire (5 min) ou trop d'essais : nouveau code si il en reste, sinon le creneau est libere.
 function vfOutOfTime(text) {
   if (vf.timer) { clearInterval(vf.timer); vf.timer = null; }
   vfLockBoxes();
@@ -1447,7 +1447,7 @@ function vfOutOfTime(text) {
     document.getElementById('vf-resend').innerHTML = 'Encore ' + vf.sendsLeft + (vf.sendsLeft > 1 ? ' renvois possibles' : ' renvoi possible') + '. Ensuite, le créneau est libéré pour les autres clients.';
   } else vfOver();
 }
-function vfExpired() { vfOutOfTime('Les 60 secondes sont écoulées : ce code ne marche plus.'); }
+function vfExpired() { vfOutOfTime('Les 5 minutes sont écoulées : ce code ne marche plus.'); }
 function vfOver(text) {
   if (vf && vf.timer) { clearInterval(vf.timer); vf.timer = null; }
   document.getElementById('vf-main').style.display = 'none';
