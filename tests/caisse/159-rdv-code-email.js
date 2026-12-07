@@ -1,5 +1,5 @@
 // RDV en ligne SANS compte : l'email est vérifié par un code à 6 chiffres avant d'enregistrer le RDV.
-// Code valable 60 s, 3 codes en tout (le premier + 2 renvois), 3 essais par code. Le créneau est gardé
+// Code valable 5 min, 3 codes en tout (le premier + 2 renvois), 3 essais par code. Le créneau est gardé
 // pendant la validité du code, puis libéré. Compte connecté (email déjà vérifié) : pas de code.
 // Vraie base + vrai serveur (port 3999) ; les emails partent vers un petit serveur SMTP du test.
 process.env.DB_HOST = process.env.DB_HOST || '127.0.0.1';
@@ -78,12 +78,12 @@ const expire = (id) => pool.query('UPDATE booking_verifications SET expires_at =
     // --- 1) Envoi du code : créneau gardé ---
     check('10:00 libre au départ', hasSlot(await slotsB1(), '10:00'));
     r = await call('POST', '/api/appointments/verify/start', { kind: 'single', booking: booking('10:00') });
-    check('start : ok, 60 s, 2 renvois, 3 essais', r.status === 200 && r.data.expires_in === 60 && r.data.sends_left === 2 && r.data.attempts_left === 3 && r.data.email === EMAIL, JSON.stringify(r.data));
+    check('start : ok, 5 min, 2 renvois, 3 essais', r.status === 200 && r.data.expires_in === 300 && r.data.sends_left === 2 && r.data.attempts_left === 3 && r.data.email === EMAIL, JSON.stringify(r.data));
     const vid = r.data.verification_id;
     await waitMail(1);
     const code1 = lastCode();
     check('email reçu avec un code à 6 chiffres dans l\'objet', mails.length === 1 && /^\d{6}$/.test(code1 || ''), (decode(mails[0] || '').match(/Subject:.*/) || [''])[0]);
-    check('email : valable 60 secondes + le RDV', /Valable 60 secondes/.test(decode(mails[0] || '')) && /avec Alice/.test(decode(mails[0] || '')));
+    check('email : valable 5 minutes + le RDV', /Valable 5 minutes/.test(decode(mails[0] || '')) && /avec Alice/.test(decode(mails[0] || '')));
     check('pendant le code : 10:00 n\'est plus proposé aux autres', !hasSlot(await slotsB1(), '10:00'));
     r = await call('POST', '/api/appointments/verify/start', { kind: 'single', booking: booking('10:00', { email: 'autre159@client.test', client_name: 'T159 Autre' }) });
     check('un autre client ne peut pas prendre le même créneau', r.status >= 400, JSON.stringify(r.data));
@@ -101,12 +101,12 @@ const expire = (id) => pool.query('UPDATE booking_verifications SET expires_at =
 
     // --- 3) Renvoi : nouveau code, essais remis à 3 ---
     r = await call('POST', '/api/appointments/verify/resend', { verification_id: vid });
-    check('renvoi n°1 : ok, 1 renvoi restant', r.status === 200 && r.data.sends_left === 1 && r.data.expires_in === 60, JSON.stringify(r.data));
+    check('renvoi n°1 : ok, 1 renvoi restant', r.status === 200 && r.data.sends_left === 1 && r.data.expires_in === 300, JSON.stringify(r.data));
     await waitMail(2);
     const code2 = lastCode();
     check('nouveau code reçu', mails.length === 2 && /^\d{6}$/.test(code2 || ''));
 
-    // --- 4) Code expiré (60 s) ---
+    // --- 4) Code expiré (5 min) ---
     await expire(vid);
     r = await call('POST', '/api/appointments/verify/confirm', { verification_id: vid, code: code2 });
     check('code expiré : refusé (expired), 1 renvoi possible', r.status === 410 && r.data.code === 'expired' && r.data.sends_left === 1, JSON.stringify(r.data));
