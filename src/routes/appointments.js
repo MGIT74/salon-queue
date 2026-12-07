@@ -988,6 +988,12 @@ router.post('/verify/start', bookingRateLimiter, wrap(withBookingLock(async (req
   const body = req.body.booking && typeof req.body.booking === 'object' ? req.body.booking : null;
   if (!body) return res.status(400).json({ error: 'Réservation manquante' });
   if (!body.email || !isValidEmail(body.email)) return res.status(400).json({ error: 'Entrez un email valide pour recevoir le code' });
+  // Le client recommence sa réservation (code pas reçu, page rechargée, autre créneau) : ses vérifications encore
+  // en cours sont abandonnées, pour que le créneau qu'il gardait lui-même ne lui soit pas refusé (« plus disponible »).
+  await pool.query(
+    "UPDATE booking_verifications SET status = 'replaced' WHERE salon_id = ? AND status = 'pending' AND LOWER(email) = ?",
+    [req.salon.id, String(body.email).trim().toLowerCase()]
+  );
   const dry = await dryRunBooking(req, kind, body, null);
   if (dry.status >= 400 || !dry.data || !dry.data.dry) return res.status(dry.status >= 400 ? dry.status : 400).json(dry.data || { error: 'Réservation impossible' });
   const id = crypto.randomUUID(), code = newCode();
