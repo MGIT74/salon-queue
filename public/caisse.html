@@ -885,6 +885,7 @@
   .hs-badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin-left: 8px; vertical-align: 1px; white-space: nowrap; }
   .hs-badge.green { background: rgba(52,199,89,.16); color: var(--green); }
   .hs-badge.blue { background: rgba(var(--accent-rgb, 0,122,255), .16); color: var(--blue); }
+  .hs-badge.amber { background: rgba(255,159,10,.18); color: #b25e00; }
   .history-drawer-backdrop {
     display: flex; position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.4);
     opacity: 0; pointer-events: none; transition: opacity .3s ease;
@@ -1031,6 +1032,7 @@
   .receipt-box .rsep { border-top: 1px dashed #999; margin: 6px 0; }
   .receipt-box .rlegal-line { font-size: 10.5px; color: #444; line-height: 1.5; }
   .receipt-box .rvathead { font-weight: 700; font-size: 11px; }
+  .tpe-paid-btn { display: block; width: 100%; margin-top: 12px; background: none; border: 0; padding: 8px; font: inherit; font-size: 14px; font-weight: 600; color: var(--blue); text-decoration: underline; cursor: pointer; }
   .receipt-box .rgift-cut { text-align: center; color: #888; font-size: 12px; margin: 14px 0 10px; }
   .receipt-box .rgift-code { text-align: center; font-weight: 800; font-size: 26px; letter-spacing: 4px; margin: 6px 0; }
   .receipt-box .rline span { flex: 1; text-align: right; }
@@ -1474,6 +1476,9 @@
       <button class="btn btn-soft" onclick="cancelTpePayment()">Annuler</button>
       <button class="btn btn-primary" onclick="retryTpePayment()">Réessayer</button>
     </div>
+    <!-- Le terminal a accepté mais la caisse n'a pas eu (ou mal eu) sa réponse : enregistrer la vente en carte
+         SANS relancer de paiement, après vérification sur le terminal. Tracé (« validée à la main par … »). -->
+    <button type="button" class="tpe-paid-btn" id="tpe-paid-btn" style="display:none" onclick="confirmPaidOnTerminal()">Le client a payé sur le terminal</button>
     <!-- Carte DÉJÀ débitée mais vente non enregistrée : on ne propose JAMAIS
          de refaire payer la carte, seulement de réessayer l'enregistrement. -->
     <div class="receipt-actions" id="tpe-actions-save" style="display:none">
@@ -6355,7 +6360,7 @@ function pay(method, cashCents) {
     return Object.assign({}, l, l.person ? { queue_id: l.person } : { queue_id: ticketQueueId, person_name: payerEntry ? payerEntry.client_name : '' });
   });
   var usedLoyalty = loyaltyDiscount ? { card_id: loyaltyDiscount.card_id, tier_id: loyaltyDiscount.tier_id } : false; // le serveur retire les points de CE palier
-  var saleCtx = { method: method, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? total - cashCents : total, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds };
+  var saleCtx = { method: method, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? total - cashCents : total, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds, ticketSig: currentTicketSig() };
 
   if (method === 'cb') {
     startTpePayment(saleCtx);
@@ -6405,32 +6410,143 @@ function startTpePayment(saleCtx) {
   document.getElementById('tpe-msg').textContent = saleCtx.method === 'partage' ? 'Espèces ' + eur(saleCtx.cashCents) + ' reçues — présentez la carte pour ' + eur(saleCtx.chargeCents) + '…' : 'Présentez la carte sur le terminal…';
   document.getElementById('tpe-actions').style.display = 'none';
   document.getElementById('tpe-actions-save').style.display = 'none';
+  document.getElementById('tpe-paid-btn').style.display = 'none';
   document.getElementById('tpe-overlay').classList.add('on');
 
-  // Paiement carte : TOUJOURS via l'API serveur (https, autorisé).
-  // Si un pont est configuré (tpe_bridge_url), le serveur délègue au
-  // pont du salon (polling, comme pour l'impression) : le pont parle
-  // au TPE en TCP local et rapporte le résultat. Sans pont, le serveur
-  // essaie de joindre le TPE directement (ne fonctionne que si le
-  // serveur est sur le réseau du salon).
-  barberApi('/api/tpe/charge', { method: 'POST', body: { amount_cents: saleCtx.chargeCents != null ? saleCtx.chargeCents : saleCtx.total } })
+  // Paiement carte : via l'API serveur, qui délègue au pont du salon (le pont parle au TPE en TCP local).
+  // Mode « suivi » : le serveur rend tout de suite le numéro de la demande, puis la caisse demande toutes les
+  // 2 s où elle en est (watchTpeJob). Avant, la caisse attendait sur UNE longue requête : l'hébergement la
+  // coupait et le serveur abandonnait avant le terminal -> carte débitée, erreur affichée, vente perdue.
+  barberApi('/api/tpe/charge', { method: 'POST', body: { amount_cents: saleCtx.chargeCents != null ? saleCtx.chargeCents : saleCtx.total, async: true } })
     .then(function (r) {
-      if (r.success) {
-        // La carte est DÉBITÉE à partir d'ici. On garde l'écran d'attente
-        // (au lieu de le fermer) et on mémorise la vente : si son
-        // enregistrement échoue, ou si la page est rechargée, on ne perd
-        // ni la vente ni la trace que la carte a été débitée.
-        rememberChargedSale(saleCtx);
-        document.getElementById('tpe-msg').textContent = 'Paiement accepté — enregistrement de la vente…';
-        finalizeSale(saleCtx);
-      } else {
-        showTpeFailure(r.failure_reason ? 'Paiement refusé : ' + r.failure_reason : 'Paiement refusé par le terminal.');
-      }
+      if (r.job_id) { saleCtx.tpeJobId = r.job_id; watchTpeJob(saleCtx, false); return; }
+      // Ancien serveur (réponse directe).
+      if (r.success) onTpeAccepted(saleCtx, false);
+      else showTpeFailure(r.failure_reason ? 'Paiement refusé : ' + r.failure_reason : 'Paiement refusé par le terminal.');
     })
     .catch(function (e) {
       tpeResultUncertain = Boolean(e && e.data && e.data.uncertain);
       showTpeFailure(e.message);
     });
+}
+
+// ---- Suivi d'une demande de paiement CB ----
+// Premier plan : l'écran d'attente suit la demande (au plus TPE_WATCH_MAX_MS). Arrière-plan : après un échec
+// INCERTAIN (le terminal a pu accepter), on continue de surveiller la demande ; si le terminal confirme le
+// paiement en retard, la vente est enregistrée (automatiquement si l'écran d'échec est encore ouvert, sinon
+// après confirmation) - la caisse n'est pas faussée.
+var TPE_POLL_MS = 2000, TPE_WATCH_MAX_MS = 4 * 60 * 1000, TPE_BG_WATCH_MAX_MS = 15 * 60 * 1000;
+var tpeFgWatch = null;
+function watchTpeJob(ctx, background) {
+  var w = { ctx: ctx, background: background, startedAt: Date.now(), netErrors: 0 };
+  if (!background) tpeFgWatch = w;
+  var tick = function () {
+    if (ctx.finalized || ctx.cardManual || ctx.watchStopped) return;
+    if (!w.background && tpeFgWatch !== w) w.background = true;   // une autre demande a pris le premier plan
+    barberApi('/api/tpe/charge/' + encodeURIComponent(ctx.tpeJobId)).then(function (r) {
+      if (ctx.finalized || ctx.cardManual || ctx.watchStopped) return;
+      w.netErrors = 0;
+      if (r.status === 'done') {
+        if (r.success) return onTpeAccepted(ctx, w.background);
+        if (!w.background) showTpeFailure(r.failure_reason ? 'Paiement refusé : ' + r.failure_reason : 'Paiement refusé par le terminal.');
+        return;
+      }
+      if (r.status === 'failed') {
+        if (!w.background) {
+          tpeResultUncertain = true;
+          showTpeFailure('Le terminal n\'a pas donné de réponse claire (' + (r.error || 'inconnue') + '). VÉRIFIEZ SUR LE TERMINAL : si le paiement est accepté, touchez « Le client a payé sur le terminal » ; sinon, réessayez.');
+        }
+        return;
+      }
+      if (r.status === 'expired') {
+        if (!w.background) showTpeFailure('Le terminal n\'a jamais reçu la demande (pont du salon hors ligne ?). Aucun paiement n\'a été lancé : vous pouvez réessayer.');
+        return;
+      }
+      // pending / processing : on continue d'attendre.
+      if (!w.background && r.status === 'processing') document.getElementById('tpe-msg').textContent = 'Paiement en cours sur le terminal…';
+      next();
+    }).catch(function () {
+      if (ctx.finalized || ctx.cardManual || ctx.watchStopped) return;
+      w.netErrors++;
+      if (!w.background && w.netErrors >= 2) document.getElementById('tpe-msg').textContent = 'Connexion instable — on attend la réponse du terminal…';
+      next();
+    });
+  };
+  var next = function () {
+    var age = Date.now() - w.startedAt;
+    if (!w.background && age > TPE_WATCH_MAX_MS) {
+      // Trop long : on rend la main, mais on continue de surveiller en arrière-plan (paiement peut-être passé).
+      tpeResultUncertain = true;
+      showTpeFailure('Le terminal n\'a pas répondu à temps. VÉRIFIEZ SUR LE TERMINAL : si le paiement est accepté, touchez « Le client a payé sur le terminal ». Ne relancez pas sans vérifier.');
+      w.background = true;
+    }
+    if (w.background && age > TPE_BG_WATCH_MAX_MS) return;
+    setTimeout(tick, TPE_POLL_MS);
+  };
+  tick();
+}
+
+// Le terminal a ACCEPTÉ : la carte est débitée -> on enregistre la vente.
+function onTpeAccepted(ctx, late) {
+  if (ctx.finalized || ctx.cardManual) return;
+  var onScreen = tpePendingSaleCtx === ctx && document.getElementById('tpe-overlay').classList.contains('on');
+  var go = function () {
+    rememberChargedSale(ctx);   // si l'enregistrement échoue ou la page est rechargée : rien n'est perdu
+    tpePendingSaleCtx = ctx;
+    paymentInFlight = true;
+    setPayButtonsLocked(true);
+    var box = document.getElementById('tpe-box');
+    box.classList.remove('fail');
+    document.getElementById('tpe-spinner').style.display = 'block';
+    document.getElementById('tpe-amount').textContent = eur(ctx.chargeCents != null ? ctx.chargeCents : ctx.total);
+    document.getElementById('tpe-msg').textContent = 'Paiement accepté — enregistrement de la vente…';
+    document.getElementById('tpe-actions').style.display = 'none';
+    document.getElementById('tpe-paid-btn').style.display = 'none';
+    document.getElementById('tpe-overlay').classList.add('on');
+    finalizeSale(ctx);
+  };
+  if (!late || onScreen) return go();
+  // Réponse arrivée APRÈS que la caisse a rendu la main (écran fermé) : on demande avant d'enregistrer
+  // (la vente a peut-être été réglée autrement entre-temps). Une autre vente en cours : on attend qu'elle finisse.
+  if (paymentInFlight) { setTimeout(function () { onTpeAccepted(ctx, true); }, 3000); return; }
+  var who = ctx.ticketModeName || (ctx.soldTicket[0] && ctx.soldTicket[0].person_name) || '';
+  showConfirm(
+    'Le terminal vient de CONFIRMER le paiement carte de ' + eur(ctx.chargeCents != null ? ctx.chargeCents : ctx.total) + (who ? ' (' + who + ')' : '') +
+    ', mais la vente n\'a pas été enregistrée dans la caisse. L\'enregistrer maintenant ? (Si vous l\'avez déjà encaissée autrement, répondez Non.)',
+    { title: 'Paiement carte confirmé', confirmLabel: 'Enregistrer la vente', cancelLabel: 'Non' }
+  ).then(function (ok) { if (ok) go(); });
+}
+
+// « Le client a payé sur le terminal » : le coiffeur a VÉRIFIÉ sur le TPE que le paiement est accepté ; la vente
+// est enregistrée en carte sans relancer de paiement, et marquée « validée à la main » (nom du coiffeur).
+function confirmPaidOnTerminal() {
+  var ctx = tpePendingSaleCtx;
+  if (!ctx) return;
+  showConfirm(
+    'Vérifiez sur le terminal que le paiement de ' + eur(ctx.chargeCents != null ? ctx.chargeCents : ctx.total) +
+    ' est bien ACCEPTÉ (coche verte). La vente sera enregistrée en carte, SANS nouveau paiement.',
+    { title: 'Le client a déjà payé ?', confirmLabel: 'Oui, c\'est payé', cancelLabel: 'Non' }
+  ).then(function (ok) {
+    if (!ok) return;
+    ctx.cardManual = true;      // arrête aussi le suivi de la demande
+    tpeResultUncertain = false;
+    rememberChargedSale(ctx);
+    paymentInFlight = true;
+    setPayButtonsLocked(true);
+    var box = document.getElementById('tpe-box');
+    box.classList.remove('fail');
+    document.getElementById('tpe-spinner').style.display = 'block';
+    document.getElementById('tpe-amount').textContent = eur(ctx.chargeCents != null ? ctx.chargeCents : ctx.total);
+    document.getElementById('tpe-msg').textContent = 'Enregistrement de la vente (payée sur le terminal)…';
+    document.getElementById('tpe-actions').style.display = 'none';
+    document.getElementById('tpe-paid-btn').style.display = 'none';
+    finalizeSale(ctx);
+  });
+}
+
+// Signature du ticket affiché : une vente confirmée EN RETARD ne doit vider le ticket que s'il s'agit toujours du même.
+function currentTicketSig() {
+  return JSON.stringify([ticketQueueId || null, (ticket || []).map(function (l) { return [l.item_type, l.item_id, l.quantity, l.unit_price_cents, l.person || null]; })]);
 }
 
 // Vrai quand le terminal n'a pas répondu à temps : le client a peut-être
@@ -6444,6 +6560,7 @@ function showTpeFailure(message) {
   document.getElementById('tpe-amount').textContent = 'Échec du paiement';
   document.getElementById('tpe-msg').textContent = message;
   document.getElementById('tpe-actions').style.display = 'flex';
+  document.getElementById('tpe-paid-btn').style.display = '';
   // L'utilisateur doit pouvoir choisir "Annuler" (retour au ticket) ou
   // "Réessayer" - dans les deux cas ce n'est plus "en cours de
   // traitement", donc on débloque les boutons de paiement.
@@ -6452,6 +6569,10 @@ function showTpeFailure(message) {
 }
 
 function cancelTpePayment() {
+  // Échec INCERTAIN (le terminal a pu accepter) : la demande reste surveillée en arrière-plan (watchTpeJob) ;
+  // sinon on arrête de la suivre.
+  if (tpePendingSaleCtx && !tpeResultUncertain) tpePendingSaleCtx.watchStopped = true;
+  document.getElementById('tpe-paid-btn').style.display = 'none';
   tpeResultUncertain = false;
   tpePendingSaleCtx = null;
   paymentInFlight = false;
@@ -6462,10 +6583,15 @@ function cancelTpePayment() {
 function retryTpePayment() {
   if (!tpePendingSaleCtx) return;
   var go = function () {
+    var old = tpePendingSaleCtx;
+    // L'ancienne demande n'est plus suivie si elle était clairement refusée ; si elle était incertaine, son
+    // suivi continue en arrière-plan. Nouvelle tentative = nouvelle demande (copie du contexte).
+    if (!tpeResultUncertain) old.watchStopped = true;
+    var fresh = Object.assign({}, old, { tpeJobId: null, watchStopped: false, finalized: false, cardManual: false });
     tpeResultUncertain = false;
     paymentInFlight = true;
     setPayButtonsLocked(true);
-    startTpePayment(tpePendingSaleCtx);
+    startTpePayment(fresh);
   };
   if (!tpeResultUncertain) return go();
   // Le terminal n'a pas répondu : relancer un paiement sans avoir vérifié
@@ -6483,9 +6609,13 @@ function finalizeSale(saleCtx) {
       payment_method: saleCtx.method, cash_cents: saleCtx.cashCents != null ? saleCtx.cashCents : undefined, items: saleCtx.soldTicket, queue_id: saleCtx.linkedQueueId,
       group_queue_ids: saleCtx.groupIds && saleCtx.groupIds.length ? saleCtx.groupIds : undefined,
       balance: saleCtx.ticketMode === 'balance' ? true : undefined,
-      gift: saleCtx.gift, loyalty_redeem: saleCtx.usedLoyalty, client_request_id: saleCtx.requestId
+      gift: saleCtx.gift, loyalty_redeem: saleCtx.usedLoyalty, client_request_id: saleCtx.requestId,
+      card_manual: saleCtx.cardManual ? true : undefined
     }
   }).then(function (r) {
+    saleCtx.finalized = true;
+    // Vente confirmée en retard alors qu'un AUTRE ticket est à l'écran : on ne touche pas à ce ticket.
+    var sameTicket = !saleCtx.ticketSig || saleCtx.ticketSig === currentTicketSig();
     tpePendingSaleCtx = null;
     paymentInFlight = false;
     forgetChargedSale();
@@ -6521,6 +6651,8 @@ function finalizeSale(saleCtx) {
       if (typeof refreshTimer === 'function') refreshTimer();
     }
     if (saleCtx.soldTicket.some(function (l) { return l.credit_barber_id; })) loadCreditBalances();   // nouveau solde du coiffeur rechargé
+    if (saleCtx.cardManual) toast('✓ Vente enregistrée en carte (payée sur le terminal, validée à la main)');
+    if (!sameTicket) { loadPendingPayments(); return; }
     ticket = [];
     ticketQueueId = null;
     ticketGroup = [];
@@ -7082,6 +7214,7 @@ function renderHistoryList() {
     return '<div class="history-sale-card">' +
       // Payé d'avance (avant la coupe) / reste à payer (complément réglé ensuite) : marqués (comme la fiche coiffeur de l'admin).
       '<div class="history-sale-head"><span>' + esc(s.barber_name || 'Non assigné') + ' · ' + esc(PAYMENT_LABELS[s.payment_method] || s.payment_method) +
+        (s.card_manual_by ? '<span class="hs-badge amber" title="Réponse du terminal non reçue : paiement vérifié sur le terminal et validé à la main">validée à la main · ' + esc(s.card_manual_by) + '</span>' : '') +
         (s.advance ? '<span class="hs-badge green">✓ Payé d\'avance</span>' : s.balance ? '<span class="hs-badge blue">Reste à payer</span>' : '') + '</span>' +
       '<span class="amount">' + eur(s.total_price_cents) + '</span></div>' +
       '<div class="history-sale-when">' + when + (s.client_name ? ' · ' + esc(s.client_name) + (s.advance ? ', avant sa coupe' : '') : '') + '</div>' +

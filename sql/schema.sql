@@ -1168,6 +1168,12 @@ CREATE TABLE IF NOT EXISTS salon_slug_aliases (
 -- Paiement PARTAGE (une partie en especes, le reste par carte) : une seule vente,
 -- payment_method = 'partage', et cash_cents = la part payee en especes (NULL sinon).
 -- La part carte = total_price_cents - cash_cents.
+-- Paiement CB validé À LA MAIN (« Le client a payé sur le terminal ») : la caisse n'a pas reçu la réponse du
+-- terminal, le coiffeur a vérifié sur le TPE que le paiement était accepté. Nom de la personne qui a validé.
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sales' AND column_name = 'card_manual_by');
+SET @sql := IF(@c = 0, 'ALTER TABLE sales ADD COLUMN card_manual_by VARCHAR(100) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sales' AND column_name = 'cash_cents');
 SET @sql := IF(@c = 0, 'ALTER TABLE sales ADD COLUMN cash_cents INT NULL', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

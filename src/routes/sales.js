@@ -58,6 +58,12 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
   const groupIds = Array.isArray(req.body.group_queue_ids)
     ? [...new Set(req.body.group_queue_ids.filter((x) => typeof x === 'string' && x && x !== queue_id).map((x) => x.slice(0, 36)))]
     : [];
+  // CB validée à la main (la caisse n'a pas eu la réponse du terminal, le coiffeur a vérifié sur le TPE) : tracé.
+  let cardManualBy = null;
+  if (req.body.card_manual === true && ['cb', 'partage'].includes(req.body.payment_method)) {
+    if (req.barberId) { const [[mb]] = await pool.query('SELECT name FROM barbers WHERE id = ?', [req.barberId]); cardManualBy = mb ? mb.name : 'un coiffeur'; }
+    else cardManualBy = "l'admin";
+  }
   const clientRequestId = (typeof req.body.client_request_id === 'string' && /^[0-9a-fA-F-]{16,64}$/.test(req.body.client_request_id))
     ? req.body.client_request_id : null;
 
@@ -320,8 +326,8 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         }
       }
       await db.query(
-        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [saleId, req.salon.id, barberId, payment_method, total, cashCents, ticketNumber, queue_id || null, clientRequestId]
+        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id, card_manual_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [saleId, req.salon.id, barberId, payment_method, total, cashCents, ticketNumber, queue_id || null, clientRequestId, cardManualBy]
       );
       await db.query(
         'INSERT INTO sale_items (id, sale_id, item_type, item_id, item_name, unit_price_cents, quantity, barber_id, vat_rate, queue_id) VALUES ?',
