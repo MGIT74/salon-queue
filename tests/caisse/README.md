@@ -229,4 +229,5 @@ node tests/caisse/192-chrono-ne-bloque-pas.js  # Le chrono ne retire jamais un c
 node tests/caisse/193-erreurs-super-admin.js  # Inscription en double -> « compte existe déjà » (pas d'erreur interne) ; produit au nom long créé
 node tests/caisse/194-borne-catalogue-a-jour.js  # Borne : catalogue rechargé au retour à l'accueil et toutes les 5 min (prestation modifiée visible sans redémarrer)
 node tests/caisse/195-rdv-code-recommencer-faute-email.js  # Code RDV : recommencer (même email) ne bloque plus le créneau ; faute de frappe email -> correction proposée
+node tests/caisse/196-cb-suivi-et-paye-sur-terminal.js  # CB : suivi de la demande (plus de coupure), accepté en retard enregistré, « Le client a payé sur le terminal » (serveur lancé avec TPE_CHARGE_WAIT_MS=4000)
 ```

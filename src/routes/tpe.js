@@ -80,6 +80,12 @@ router.post('/charge', requireAdminOrBarber, wrap(async (req, res) => {
     [jobId, req.salon.id, amountCents]
   );
 
+  // Mode « suivi » (caisse récente) : on rend tout de suite l'identifiant de la demande ; la caisse demande
+  // ensuite toutes les 2 s où elle en est (GET /charge/:id). Plus d'attente sur une seule longue requête :
+  // l'hébergement la coupait (≈ 60 s) et le serveur abandonnait à 110 s alors que le terminal a jusqu'à 120 s
+  // - la carte était débitée mais la caisse affichait une erreur et la vente n'était pas enregistrée.
+  if (req.body.async === true) return res.json({ ok: true, job_id: jobId, merchant_tx_id: merchantTxId });
+
   const deadline = Date.now() + CHARGE_WAIT_MS;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 1500));
@@ -118,6 +124,37 @@ router.post('/charge', requireAdminOrBarber, wrap(async (req, res) => {
     });
   }
   return res.status(504).json({ error: 'Le terminal de paiement n\'a pas répondu à temps (pont hors ligne ?)' });
+}));
+
+/**
+ * Où en est une demande de paiement CB (mode suivi). status :
+ *  - pending    : pas encore prise par le pont (au-delà de 2 min, le pont ne la prendra plus -> expired) ;
+ *  - processing : le pont l'a envoyée au terminal, le client est en train de payer ;
+ *  - done       : réponse du terminal (success true / false) ;
+ *  - failed     : le pont n'a pas eu de réponse exploitable (le paiement a PU passer : à vérifier sur le TPE) ;
+ *  - expired    : jamais envoyée au terminal (pont hors ligne) : aucun débit.
+ */
+router.get('/charge/:id', requireAdminOrBarber, wrap(async (req, res) => {
+  await pool.query(
+    "UPDATE tpe_charge_jobs SET status = 'expired', updated_at = NOW() WHERE id = ? AND salon_id = ? AND status = 'pending' AND created_at < (NOW() - INTERVAL 2 MINUTE)",
+    [req.params.id, req.salon.id]
+  );
+  const [[job]] = await pool.query(
+    'SELECT status, result_json, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_s FROM tpe_charge_jobs WHERE id = ? AND salon_id = ?',
+    [req.params.id, req.salon.id]
+  );
+  if (!job) return res.status(404).json({ error: 'Demande de paiement introuvable' });
+  const out = { ok: true, status: job.status, age_s: Number(job.age_s) };
+  if (job.status === 'done' && job.result_json) {
+    let r = {};
+    try { r = JSON.parse(job.result_json); } catch (e) { r = {}; }
+    out.success = Boolean(r.success);
+    out.auth_number = r.authNumber || null;
+    out.failure_reason = r.failureReason || null;
+  } else if (job.status === 'failed') {
+    out.error = job.result_json || 'le pont n\'a pas pu joindre le terminal';
+  }
+  res.json(out);
 }));
 
 /**
