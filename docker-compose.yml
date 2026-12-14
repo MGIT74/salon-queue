@@ -16,8 +16,10 @@ services:
     environment:
       TZ: UTC
       PORT: "3000"
-      # Exemplaires de l'app (1 processeur chacun) : le serveur en a 4. Un seul exécute les tâches automatiques.
-      WEB_WORKERS: ${WEB_WORKERS:-2}
+      # Exemplaires de l'app (1 processeur chacun ; un seul exécute les tâches automatiques). 1 par défaut :
+      # passer à 2 seulement après un test de charge sur un serveur à 4 processeurs ou plus (sur une machine trop
+      # petite, 2 exemplaires sont plus lents qu'un seul : calculs en double et attentes sur la base).
+      WEB_WORKERS: ${WEB_WORKERS:-1}
       DB_HOST: db
       DB_PORT: "3306"
       DB_NAME: ${DB_NAME:-salonq}
