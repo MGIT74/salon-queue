@@ -121,6 +121,16 @@ app.use('/api/signup', signupRoutes);
 // Toutes les routes ci-dessous sont scopées au salon résolu depuis
 // l'en-tête X-Salon-Slug (ou le salon par défaut si absent).
 app.use('/api', resolveSalon);
+// Toute écriture d'un salon vide le calcul partagé de ses écrans (src/lib/readCache.js), avant et après exécution.
+const readCache = require('./src/lib/readCache');
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.salon) {
+    const id = req.salon.id;
+    readCache.bump(id);
+    res.on('finish', () => readCache.bump(id));
+  }
+  next();
+});
 app.use('/api/queue', requireExplicitSalon, queueRoutes);
 app.use('/api/appointments', appointmentRoutes);
 app.use('/api/catalog', catalogRoutes);

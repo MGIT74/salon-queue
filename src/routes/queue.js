@@ -7,6 +7,7 @@ const { serviceLineTransfers, applyTransfers, salesRevenueByBarber } = require('
 const { promoteTodayAppointments, nowParisDatetimeString } = require('./appointments');
 const requireAdmin = require('../middleware/auth');
 const { verifyOwnerPassword } = require('../middleware/auth');
+const readCache = require('../lib/readCache');
 const requireAdminOrBarber = require('../middleware/barberAuth');
 const { logActivity } = require('../lib/activityLog');
 const { wrap } = require('../lib/wrap');
@@ -68,17 +69,24 @@ async function attachGiftInfo(rows, salonId) {
 
 // --- Public : état de la file (du salon résolu) --------------------------
 router.get('/', wrap(async (req, res) => {
-  await promoteTodayAppointments(req.salon.id);
-  await recompute(req.salon.id);
-  // include_done=1 : utilise par la frise de l'Agenda pour placer les
-  // clients sans RDV deja termines aujourd'hui - la file, par defaut,
-  // n'expose que ce qui reste actionnable (attente/en cours).
-  const statuses = req.query.include_done === '1' ? ['waiting', 'in_progress', 'done'] : undefined;
-  let rows = await loadQueue(req.salon.id, statuses);
-  rows = await attachGiftInfo(rows, req.salon.id);
-  rows.sort((a, b) => {
-    if (a.status !== b.status) return a.status === 'in_progress' ? -1 : 1;
-    return (a.position || 0) - (b.position || 0);
+  // Calcul partagé 1,5 s entre les écrans du salon (src/lib/readCache.js) - vidé à chaque action du salon.
+  let rows = await readCache.shared(req.salon.id, 'queue:' + (req.query.include_done === '1'), async () => {
+    await promoteTodayAppointments(req.salon.id);
+    await recompute(req.salon.id);
+    // include_done=1 : utilise par la frise de l'Agenda pour placer les
+    // clients sans RDV deja termines aujourd'hui - la file, par defaut,
+    // n'expose que ce qui reste actionnable (attente/en cours).
+    // Terminés : seulement ceux commencés depuis 36 h (le jour du salon, quel que soit son fuseau) - avant, tout
+    // l'historique du salon était renvoyé à chaque rafraîchissement de l'agenda de la caisse.
+    const includeDone = req.query.include_done === '1';
+    const statuses = includeDone ? ['waiting', 'in_progress', 'done'] : undefined;
+    let list = await loadQueue(req.salon.id, statuses, undefined, includeDone ? { doneSinceHours: 36 } : undefined);
+    list = await attachGiftInfo(list, req.salon.id);
+    list.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'in_progress' ? -1 : 1;
+      return (a.position || 0) - (b.position || 0);
+    });
+    return list;
   });
 
   // Cette route n'exige pas d'authentification (le kiosque et l'écran
