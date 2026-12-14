@@ -218,6 +218,7 @@ const suite = [
   ['195-rdv-code-recommencer-faute-email.js', false, ['exit']],
   ['196-cb-suivi-et-paye-sur-terminal.js', false, ['exit']],
   ['197-perf-auth-encaisser-index.js', false, ['exit']],
+  ['198-perf-file-ecritures-supplements.js', false, ['exit']],
 ];
 
 let bad = 0;
