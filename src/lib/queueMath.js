@@ -50,14 +50,23 @@ async function loadQueue(salonId, statuses, onlyUnpaid) {
   statuses = statuses || ['waiting', 'in_progress'];
   const statusPlaceholders = statuses.map(() => '?').join(',');
   const [[rows], [services], [extras], [links], [notes], [svcPrices], [extPrices], [gifts], [loyaltyRows], [prodLinks], [allProducts]] = await Promise.all([
-    pool.query(
-      `SELECT * FROM queue WHERE salon_id = ? AND status IN (${statusPlaceholders})` +
-      // 'pending' : pas encore encaissé, OU réglé d'avance avec un éventuel reste à payer pas encore traité.
-      (onlyUnpaid === 'pending' ? ' AND (paid_at IS NULL OR (prepaid_at IS NOT NULL AND balance_paid_at IS NULL))'
-        : (onlyUnpaid ? ' AND paid_at IS NULL' : '')) +
-      ' ORDER BY checkin_at',
-      [salonId, ...statuses]
-    ),
+    // 'pending' : pas encore encaissé, OU réglé d'avance avec un éventuel reste à payer pas encore traité.
+    // Écrit en deux branches indexées (UNION) : avec un « OU », la base relisait TOUT l'historique des passages
+    // terminés du salon à chaque appel de la caisse (toutes les 2,5 s) - même résultat, sans ce coût.
+    onlyUnpaid === 'pending'
+      ? pool.query(
+        `SELECT * FROM queue WHERE salon_id = ? AND status IN (${statusPlaceholders}) AND paid_at IS NULL
+         UNION
+         SELECT * FROM queue WHERE salon_id = ? AND status IN (${statusPlaceholders}) AND prepaid_at IS NOT NULL AND balance_paid_at IS NULL
+         ORDER BY checkin_at`,
+        [salonId, ...statuses, salonId, ...statuses]
+      )
+      : pool.query(
+        `SELECT * FROM queue WHERE salon_id = ? AND status IN (${statusPlaceholders})` +
+        (onlyUnpaid ? ' AND paid_at IS NULL' : '') +
+        ' ORDER BY checkin_at',
+        [salonId, ...statuses]
+      ),
     pool.query('SELECT * FROM services WHERE salon_id = ?', [salonId]),
     pool.query('SELECT * FROM extras WHERE salon_id = ?', [salonId]),
     pool.query(
