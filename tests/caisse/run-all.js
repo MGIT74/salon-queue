@@ -220,6 +220,7 @@ const suite = [
   ['197-perf-auth-encaisser-index.js', false, ['exit']],
   ['198-perf-file-ecritures-supplements.js', false, ['exit']],
   ['199-partage-calcul-ecrans.js', false, ['exit']],
+  ['200-plusieurs-exemplaires.js', false, ['exit']],
 ];
 
 let bad = 0;

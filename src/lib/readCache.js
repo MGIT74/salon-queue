@@ -11,7 +11,11 @@ const TTL_MS = 1500;
 const gen = new Map();       // salonId -> numéro de version (augmente à chaque écriture)
 const cache = new Map();     // clé -> { until, gen, value }
 
-function bump(salonId) { gen.set(salonId, (gen.get(salonId) || 0) + 1); }
+function bumpLocal(salonId) { gen.set(salonId, (gen.get(salonId) || 0) + 1); }
+// Plusieurs exemplaires de l'app : une action traitée par l'un vide aussi le partage des autres (clusterBus).
+const bus = require('./clusterBus');
+bus.on('readcache:bump', bumpLocal);
+function bump(salonId) { bus.publish('readcache:bump', salonId); }
 function genOf(salonId) { return gen.get(salonId) || 0; }
 
 /** Renvoie la valeur partagée si elle est encore valable, sinon calcule (une seule fois même si plusieurs écrans

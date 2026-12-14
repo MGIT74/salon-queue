@@ -51,10 +51,14 @@ async function getTransport(salonId, opts) {
   return entry;
 }
 
-function invalidateTransport(salonId) {
+function invalidateTransportLocal(salonId) {
   if (salonId) cache.delete(salonId);
   else cache.clear();
 }
+// Réglages email changés : la connexion SMTP gardée en mémoire est oubliée dans TOUS les exemplaires de l'app.
+const bus = require('./clusterBus');
+bus.on('mailer:invalidate', (salonId) => invalidateTransportLocal(salonId || null));
+function invalidateTransport(salonId) { bus.publish('mailer:invalidate', salonId || null); }
 
 /**
  * Remplace les jetons {{nom}} d'un modèle personnalisé par les

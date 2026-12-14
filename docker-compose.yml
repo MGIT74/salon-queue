@@ -16,6 +16,8 @@ services:
     environment:
       TZ: UTC
       PORT: "3000"
+      # Exemplaires de l'app (1 processeur chacun) : le serveur en a 4. Un seul exécute les tâches automatiques.
+      WEB_WORKERS: ${WEB_WORKERS:-2}
       DB_HOST: db
       DB_PORT: "3306"
       DB_NAME: ${DB_NAME:-salonq}
@@ -46,6 +48,9 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_general_ci
+      # Mémoire de travail de la base (128 Mo par défaut) : au-delà, elle relit le disque et tout ralentit
+      # quand les données grossissent. Le serveur a 6 Go de mémoire.
+      - --innodb-buffer-pool-size=1G
     volumes:
       # Volume nomme : survit aux redeploiements (git reset/clean ne le touche
       # pas) et a la recreation des conteneurs. SEULE donnee a ne jamais perdre.
