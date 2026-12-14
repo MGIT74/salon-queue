@@ -231,4 +231,5 @@ node tests/caisse/194-borne-catalogue-a-jour.js  # Borne : catalogue rechargé a
 node tests/caisse/195-rdv-code-recommencer-faute-email.js  # Code RDV : recommencer (même email) ne bloque plus le créneau ; faute de frappe email -> correction proposée
 node tests/caisse/196-cb-suivi-et-paye-sur-terminal.js  # CB : suivi de la demande (plus de coupure), accepté en retard enregistré, « Le client a payé sur le terminal » (serveur lancé avec TPE_CHARGE_WAIT_MS=4000)
 node tests/caisse/197-perf-auth-encaisser-index.js  # Perf : pas de scrypt sans mot de passe admin (bon mot de passe retenu 5 min), « À encaisser » indexé (même liste), index salon+…
+node tests/caisse/198-perf-file-ecritures-supplements.js  # Perf : file réécrite seulement si elle change ; suppléments/produits des seuls passages affichés
 ```

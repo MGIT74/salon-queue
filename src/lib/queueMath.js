@@ -49,7 +49,7 @@ async function earnLoyaltyPoint(salonId, row, items) {
 async function loadQueue(salonId, statuses, onlyUnpaid) {
   statuses = statuses || ['waiting', 'in_progress'];
   const statusPlaceholders = statuses.map(() => '?').join(',');
-  const [[rows], [services], [extras], [links], [notes], [svcPrices], [extPrices], [gifts], [loyaltyRows], [prodLinks], [allProducts]] = await Promise.all([
+  const [[rows], [services], [extras], [notes], [svcPrices], [extPrices], [gifts], [loyaltyRows], [allProducts]] = await Promise.all([
     // 'pending' : pas encore encaissé, OU réglé d'avance avec un éventuel reste à payer pas encore traité.
     // Écrit en deux branches indexées (UNION) : avec un « OU », la base relisait TOUT l'historique des passages
     // terminés du salon à chaque appel de la caisse (toutes les 2,5 s) - même résultat, sans ce coût.
@@ -69,12 +69,6 @@ async function loadQueue(salonId, statuses, onlyUnpaid) {
       ),
     pool.query('SELECT * FROM services WHERE salon_id = ?', [salonId]),
     pool.query('SELECT * FROM extras WHERE salon_id = ?', [salonId]),
-    pool.query(
-      `SELECT qe.* FROM queue_extras qe
-       JOIN queue q ON q.id = qe.queue_id
-       WHERE q.salon_id = ?`,
-      [salonId]
-    ),
     pool.query('SELECT client_key, note FROM client_notes WHERE salon_id = ?', [salonId]),
     pool.query(
       `SELECT bsp.barber_id, bsp.service_id, bsp.price_cents, bsp.duration_min FROM barber_service_prices bsp
@@ -88,18 +82,24 @@ async function loadQueue(salonId, statuses, onlyUnpaid) {
     ),
     pool.query('SELECT * FROM gift_cards WHERE salon_id = ? AND used_at IS NULL', [salonId]),
     pool.query('SELECT client_key, rewards_available FROM loyalty_accounts WHERE salon_id = ? AND rewards_available > 0', [salonId]),
-    // Produits choisis d'avance a la reservation (ex: une boisson) - a
-    // ne pas confondre avec queue_extras : jamais d'impact sur la duree
-    // ni le prix "total_..." de la prestation, juste une liste a part
-    // (q.products) a retrouver au moment d'encaisser.
-    pool.query(
-      `SELECT qp.* FROM queue_products qp
-       JOIN queue q ON q.id = qp.queue_id
-       WHERE q.salon_id = ?`,
-      [salonId]
-    ),
     pool.query('SELECT * FROM products WHERE salon_id = ?', [salonId])
   ]);
+
+  // Suppléments et produits choisis d'avance : seulement ceux des passages chargés ici. Avant, la requête lisait
+  // ceux de TOUT l'historique du salon à chaque appel (des dizaines de milliers de lignes avec le temps).
+  // Produits choisis d'avance a la reservation (ex: une boisson) - a ne pas confondre avec queue_extras : jamais
+  // d'impact sur la duree ni le prix "total_..." de la prestation, juste une liste a part (q.products).
+  let links = [], prodLinks = [];
+  if (rows.length) {
+    const ids = rows.map((r) => r.id);
+    [[links], [prodLinks]] = await Promise.all([
+      pool.query('SELECT * FROM queue_extras WHERE queue_id IN (?)', [ids]),
+      pool.query('SELECT * FROM queue_products WHERE queue_id IN (?)', [ids])
+    ]);
+  }
+  const linksByQueue = {}, prodLinksByQueue = {};
+  links.forEach((l) => { (linksByQueue[l.queue_id] = linksByQueue[l.queue_id] || []).push(l); });
+  prodLinks.forEach((l) => { (prodLinksByQueue[l.queue_id] = prodLinksByQueue[l.queue_id] || []).push(l); });
 
   const svcById = Object.fromEntries(services.map((s) => [s.id, s]));
   const extById = Object.fromEntries(extras.map((e) => [e.id, e]));
@@ -126,8 +126,7 @@ async function loadQueue(salonId, statuses, onlyUnpaid) {
   const extOverrideByKey = Object.fromEntries(extPrices.map((p) => [p.barber_id + ':' + p.extra_id, p]));
 
   return rows.map((r) => {
-    const rawChosen = links
-      .filter((l) => l.queue_id === r.id)
+    const rawChosen = (linksByQueue[r.id] || [])
       .map((l) => extById[l.extra_id])
       .filter(Boolean);
 
@@ -152,15 +151,14 @@ async function loadQueue(salonId, statuses, onlyUnpaid) {
     // "duration"/"price" ci-dessus (acheter une boisson n'allonge pas la
     // coupe) : juste une liste a part, a proposer au barbier au moment
     // d'encaisser (voir usePendingForTicket cote caisse.html).
-    const products = prodLinks
-      .filter((l) => l.queue_id === r.id)
+    const products = (prodLinksByQueue[r.id] || [])
       .map((l) => {
         const p = productById[l.product_id];
         return p ? Object.assign({}, p, { quantity: l.quantity }) : null;
       })
       .filter(Boolean);
 
-    return Object.assign({}, r, {
+    const out = Object.assign({}, r, {
       position: r.queue_position,
       checkin_at: utcIso(r.checkin_at),
       start_at: utcIso(r.start_at),
@@ -172,6 +170,10 @@ async function loadQueue(salonId, statuses, onlyUnpaid) {
       total_price_cents: price,
       note: (key && noteByKey[key]) || ''
     });
+    // Valeurs ENREGISTRÉES en base (avant recalcul), pour que recompute n'écrive que ce qui a changé.
+    // Non énumérable : n'apparaît jamais dans les réponses de l'API.
+    Object.defineProperty(out, '_stored', { value: { position: r.queue_position, wait: r.estimated_wait_min, duration: r.total_duration_min, price: r.total_price_cents }, enumerable: false });
+    return out;
   });
 }
 
@@ -291,7 +293,16 @@ async function recompute(salonId) {
     });
   });
 
-  for (const u of updates) {
+  // N'écrire que les passages dont une valeur a changé. Avant : une écriture par client à CHAQUE lecture de la
+  // file (toutes les 4 s par écran), même quand rien n'avait bougé.
+  const storedById = Object.fromEntries(rows.map((r) => [r.id, r._stored]));
+  const same = (a, b) => (a == null ? null : Number(a)) === (b == null ? null : Number(b));
+  const changed = updates.filter((u) => {
+    const st = storedById[u.id];
+    return !st || !same(st.position, u.position) || !same(st.wait, u.estimated_wait_min) ||
+      !same(st.duration, u.total_duration_min) || !same(st.price, u.total_price_cents);
+  });
+  for (const u of changed) {
     await pool.query(
       `UPDATE queue SET queue_position = ?, estimated_wait_min = ?,
        total_duration_min = ?, total_price_cents = ? WHERE id = ? AND salon_id = ?`,
