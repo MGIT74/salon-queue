@@ -1589,3 +1589,27 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'appointments' AND column_name = 'cancelled_by');
 SET @sql := IF(@c = 0, 'ALTER TABLE appointments ADD COLUMN cancelled_by VARCHAR(10) NULL, ADD COLUMN cancelled_via VARCHAR(10) NULL, ADD COLUMN cancelled_by_name VARCHAR(120) NULL, ADD COLUMN cancelled_at DATETIME NULL', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ============================================================
+-- Performance (test de charge, déc. 2026) : index combinés « salon + … ». Chaque écran interroge le serveur
+-- toutes les 2 à 4 s ; sans eux, la base relisait l'historique entier du salon (des milliers de lignes, de plus
+-- en plus avec le temps). Aucun effet sur les résultats, seulement sur la vitesse.
+-- ============================================================
+SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'queue' AND index_name = 'idx_queue_salon_status');
+SET @sql := IF(@idx = 0, 'CREATE INDEX idx_queue_salon_status ON queue(salon_id, status, checkin_at)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'queue' AND index_name = 'idx_queue_salon_taken');
+SET @sql := IF(@idx = 0, 'CREATE INDEX idx_queue_salon_taken ON queue(salon_id, taken_at)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'queue' AND index_name = 'idx_queue_salon_status_paid');
+SET @sql := IF(@idx = 0, 'CREATE INDEX idx_queue_salon_status_paid ON queue(salon_id, status, paid_at)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'queue' AND index_name = 'idx_queue_salon_status_prepaid');
+SET @sql := IF(@idx = 0, 'CREATE INDEX idx_queue_salon_status_prepaid ON queue(salon_id, status, prepaid_at)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'sales' AND index_name = 'idx_sales_salon_created');
+SET @sql := IF(@idx = 0, 'CREATE INDEX idx_sales_salon_created ON sales(salon_id, created_at)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'appointments' AND index_name = 'idx_appointments_salon_sched');
+SET @sql := IF(@idx = 0, 'CREATE INDEX idx_appointments_salon_sched ON appointments(salon_id, scheduled_at)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

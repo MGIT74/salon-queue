@@ -30,9 +30,26 @@ const { isBlocked, recordFailure, recordSuccess } = require('./rateLimiter');
  * converge progressivement vers un stockage 100 % haché, sans migration
  * disruptive ni changement de mot de passe pour personne.
  */
+// Le tableau de bord renvoie le mot de passe à CHAQUE appel (toutes les 4 s) et sa vérification (scrypt) coûte
+// ≈ 35 ms de calcul. On retient 5 min qu'un couple (empreinte enregistrée, mot de passe fourni) est BON : un
+// changement de mot de passe change l'empreinte, donc l'ancien mot de passe cesse de marcher immédiatement.
+// Les échecs ne sont jamais retenus (le compteur anti-force brute reste seul juge).
+const OK_PW_TTL_MS = 5 * 60 * 1000;
+const okPwCache = new Map();
+function okPwKey(hash, given) { return crypto.createHash('sha256').update(String(hash) + '\0' + String(given)).digest('hex'); }
+
 async function verifyOwnerPassword(salon, given) {
   if (salon.owner_password_hash) {
-    return verifyPassword(given, salon.owner_password_hash);
+    if (!given) return false;
+    const k = okPwKey(salon.owner_password_hash, given);
+    const until = okPwCache.get(k);
+    if (until && until > Date.now()) return true;
+    const ok = await verifyPassword(given, salon.owner_password_hash);
+    if (ok) {
+      if (okPwCache.size > 5000) okPwCache.clear();
+      okPwCache.set(k, Date.now() + OK_PW_TTL_MS);
+    }
+    return ok;
   }
   const expected = (salon.owner_admin_password || '').replace(/[\r\n]+$/, '').trim();
   if (!expected || !timingSafeStringEqual(given, expected)) return false;

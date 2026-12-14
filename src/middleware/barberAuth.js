@@ -1,5 +1,5 @@
 const { pool } = require('../db');
-const { verifyPassword, timingSafeStringEqual } = require('../lib/password');
+const { timingSafeStringEqual } = require('../lib/password');
 const { validateToken } = require('../lib/impersonation');
 const { isBlocked, recordFailure, recordSuccess } = require('./rateLimiter');
 
@@ -54,8 +54,10 @@ module.exports = async function requireAdminOrBarber(req, res, next) {
   // uniquement, comme sur les routes requireAdmin depuis longtemps.
   const given = req.get('X-Admin-Password') || '';
 
+  // Pas de mot de passe admin fourni (cas de tous les écrans coiffeur) : on ne lance pas le calcul scrypt
+  // (≈ 35 ms à chaque requête). Sinon même vérification (et même cache) que requireAdmin.
   if (req.salon.owner_password_hash) {
-    if (await verifyPassword(given, req.salon.owner_password_hash)) {
+    if (given && await require('./auth').verifyOwnerPassword(req.salon, given)) {
       recordSuccess(adminRlKey);
       recordSuccess(pinRlKey);
       return next();
