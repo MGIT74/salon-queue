@@ -233,4 +233,5 @@ node tests/caisse/196-cb-suivi-et-paye-sur-terminal.js  # CB : suivi de la deman
 node tests/caisse/197-perf-auth-encaisser-index.js  # Perf : pas de scrypt sans mot de passe admin (bon mot de passe retenu 5 min), « À encaisser » indexé (même liste), index salon+…
 node tests/caisse/198-perf-file-ecritures-supplements.js  # Perf : file réécrite seulement si elle change ; suppléments/produits des seuls passages affichés
 node tests/caisse/199-partage-calcul-ecrans.js  # Perf : calcul de la file et des coiffeurs partagé 1,5 s entre les écrans, vidé à chaque action ; agenda : terminés du jour seulement
+node tests/caisse/200-plusieurs-exemplaires.js  # WEB_WORKERS=2 : base préparée 1 fois, tâches auto dans 1 seul exemplaire, actions visibles partout, relance (lance son serveur sur 3998)
 ```

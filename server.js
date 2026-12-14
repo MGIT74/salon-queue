@@ -16,6 +16,15 @@ if (fs.existsSync(externalEnvPath)) {
   Object.keys(forced).forEach((k) => { process.env[k] = forced[k]; });
 }
 dotenv.config(); // .env du dépôt, ne comble que ce qui manque encore
+
+// Plusieurs exemplaires (WEB_WORKERS, 1 par défaut) : voir src/cluster/primary.js. Le processus principal
+// prépare la base puis lance les exemplaires ; lui-même ne sert aucune requête.
+const cluster = require('cluster');
+const WEB_WORKERS = Math.max(1, Math.min(8, parseInt(String(process.env.WEB_WORKERS || '1').trim(), 10) || 1));
+if (WEB_WORKERS > 1 && cluster.isPrimary) {
+  require('./src/cluster/primary')(WEB_WORKERS, () => require('./src/startupTasks')());
+  return;   // (module CommonJS : arrête ici le processus principal)
+}
 const express = require('express');
 
 const queueRoutes = require('./src/routes/queue');
@@ -152,23 +161,10 @@ app.get('/healthz', (req, res) => res.json({ ok: true, uptime: process.uptime() 
 // Raccourcis de navigation
 app.get('/', (req, res) => res.redirect('/dashboard.html'));
 
-// Le schema de la base est applique a CHAQUE demarrage, AVANT d'accepter des requetes : il est idempotent
-// (c'est ce que fait deja le conteneur de production). Sans cela, un redeploiement qui ajoute une colonne
-// laissait l'installation de test (PM2) avec du code a jour et une base pas migree tant que quelqu'un ne
-// lancait pas scripts/run-migration.sh a la main : erreurs 500 et listes vides. S'il ne peut pas etre applique
-// (droits insuffisants...), le serveur demarre quand meme - et le dit clairement dans son journal.
-const { applySchema } = require('./scripts/apply-schema');
-applySchema({ attempts: 3, delayMs: 2000 })
-  .then((r) => console.log('[schema] base a jour (' + r.tables + ' tables dans ' + r.database + ')'))
-  .catch((e) => console.error('[schema] ATTENTION - schema NON applique automatiquement (' + e.message + '). ' +
-    'Des colonnes recentes peuvent manquer : lancez  bash scripts/run-migration.sh  puis redemarrez.'))
-  .then(() => require('./src/lib/loyaltyRules').convertLegacyRewards()
-    .then((n) => { if (n) console.log('[fidelite] ' + n + ' ancienne(s) recompense(s) reconvertie(s) en points'); })
-    .catch((e) => console.error('[fidelite] reconversion des anciennes recompenses echouee : ' + e.message)))
-  .then(() => require('./src/lib/loyaltyCards').ensureDefaultCards()
-    .then((r) => { if (r.created || r.attached) console.log('[fidelite] cartes : ' + r.created + ' carte(s) creee(s), ' + r.attached + ' compte(s) rattache(s)'); })
-    .catch((e) => console.error('[fidelite] creation de la premiere carte echouee : ' + e.message)))
-  .then(startServer);
+// Schéma de la base + reprises de données : une seule fois au démarrage (src/startupTasks.js). En mode plusieurs
+// exemplaires, c'est le processus principal qui s'en charge (SKIP_STARTUP=1 pour les exemplaires).
+if (process.env.SKIP_STARTUP === '1') startServer();
+else require('./src/startupTasks')().then(startServer);
 
 function startServer() {
 app.listen(PORT, () => {
@@ -178,7 +174,10 @@ app.listen(PORT, () => {
   console.log('[config] Inscription publique de salons : ' + (signupEnabled()
     ? 'OUVERTE (SIGNUP_ENABLED absent ou vrai)'
     : 'FERMEE (SIGNUP_ENABLED=false)'));
-  startNotifyJob();
-  startPurgeJob();
+  // Tâches automatiques : dans UN seul exemplaire (CRON_WORKER=0 pour les autres, voir src/cluster/primary.js).
+  if (process.env.CRON_WORKER !== '0') {
+    startNotifyJob();
+    startPurgeJob();
+  }
 });
 }
