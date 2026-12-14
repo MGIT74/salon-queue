@@ -219,6 +219,7 @@ const suite = [
   ['196-cb-suivi-et-paye-sur-terminal.js', false, ['exit']],
   ['197-perf-auth-encaisser-index.js', false, ['exit']],
   ['198-perf-file-ecritures-supplements.js', false, ['exit']],
+  ['199-partage-calcul-ecrans.js', false, ['exit']],
 ];
 
 let bad = 0;

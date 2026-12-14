@@ -43,6 +43,7 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
 
   console.log('\n[C] Une fois la coupe en cours terminee, le PREMIER redevient cliquable, le second reste verrouille');
   sql("UPDATE queue SET status='done', end_at=NOW() WHERE id='q-encours'");
+  await sleep(1600);   // écriture directe en base (pas par l'API) : la file est partagée 1,5 s entre les écrans
   w.queue = (await (await fetch(BASE + '/api/queue', { headers: { 'X-Salon-Slug': 'test', 'X-Barber-Id': 'b1', 'X-Barber-Pin': '1111' } })).json()).queue;
   w.renderNext(); await sleep(100);
   const cards = d.getElementById('next-zone').querySelectorAll('.next-card');

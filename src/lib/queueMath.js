@@ -46,7 +46,8 @@ async function earnLoyaltyPoint(salonId, row, items) {
  * encore encaissées (utilisé pour la liste "en attente d'encaissement"
  * de la caisse, sur les entrées 'done').
  */
-async function loadQueue(salonId, statuses, onlyUnpaid) {
+async function loadQueue(salonId, statuses, onlyUnpaid, opts) {
+  opts = opts || {};
   statuses = statuses || ['waiting', 'in_progress'];
   const statusPlaceholders = statuses.map(() => '?').join(',');
   const [[rows], [services], [extras], [notes], [svcPrices], [extPrices], [gifts], [loyaltyRows], [allProducts]] = await Promise.all([
@@ -64,8 +65,10 @@ async function loadQueue(salonId, statuses, onlyUnpaid) {
       : pool.query(
         `SELECT * FROM queue WHERE salon_id = ? AND status IN (${statusPlaceholders})` +
         (onlyUnpaid ? ' AND paid_at IS NULL' : '') +
+        // Terminés récents seulement (frise de l'agenda : clients sans RDV du JOUR) - sinon tout l'historique.
+        (opts.doneSinceHours ? " AND (status <> 'done' OR COALESCE(start_at, checkin_at) >= NOW() - INTERVAL ? HOUR)" : '') +
         ' ORDER BY checkin_at',
-        [salonId, ...statuses]
+        opts.doneSinceHours ? [salonId, ...statuses, opts.doneSinceHours] : [salonId, ...statuses]
       ),
     pool.query('SELECT * FROM services WHERE salon_id = ?', [salonId]),
     pool.query('SELECT * FROM extras WHERE salon_id = ?', [salonId]),

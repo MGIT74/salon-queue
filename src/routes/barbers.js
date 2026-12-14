@@ -13,6 +13,7 @@ const { serviceLineTransfers, applyTransfers, salesRevenueByBarber } = require('
 const leaveDays = require('../lib/leaveDays');
 
 const router = express.Router();
+const readCache = require('../lib/readCache');
 
 function stripSecrets(b) {
   var out = Object.assign({}, b);
@@ -29,7 +30,9 @@ function isSafePhotoUrl(url) {
   return typeof url === 'string' && SAFE_PHOTO_URL.test(url);
 }
 
-router.get('/', wrap(async (req, res) => {
+// Liste publique des coiffeurs (≈17 requêtes SQL), lue par chaque écran toutes les 4 s : calcul partagé 1,5 s
+// entre les écrans du salon, vidé à chaque action du salon (src/lib/readCache.js).
+async function barbersList(req) {
   const sql = req.query.all === '1'
     ? 'SELECT * FROM barbers WHERE salon_id = ? AND deleted_at IS NULL ORDER BY sort_order, name'
     : 'SELECT * FROM barbers WHERE salon_id = ? AND active = 1 ORDER BY sort_order, name';
@@ -150,7 +153,10 @@ router.get('/', wrap(async (req, res) => {
     });
   });
 
-  res.json({ ok: true, items, on_duty: await activeBarberCount(req.salon.id) });
+  return { ok: true, items, on_duty: await activeBarberCount(req.salon.id) };
+}
+router.get('/', wrap(async (req, res) => {
+  res.json(await readCache.shared(req.salon.id, 'barbers:' + (req.query.all === '1'), () => barbersList(req)));
 }));
 
 // ---------- Codes PIN : jamais un code deja utilise, ni un code qui a deja servi (coiffeur supprime / code remplace) ----------

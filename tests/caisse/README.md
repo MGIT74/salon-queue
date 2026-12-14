@@ -232,4 +232,5 @@ node tests/caisse/195-rdv-code-recommencer-faute-email.js  # Code RDV : recommen
 node tests/caisse/196-cb-suivi-et-paye-sur-terminal.js  # CB : suivi de la demande (plus de coupure), accepté en retard enregistré, « Le client a payé sur le terminal » (serveur lancé avec TPE_CHARGE_WAIT_MS=4000)
 node tests/caisse/197-perf-auth-encaisser-index.js  # Perf : pas de scrypt sans mot de passe admin (bon mot de passe retenu 5 min), « À encaisser » indexé (même liste), index salon+…
 node tests/caisse/198-perf-file-ecritures-supplements.js  # Perf : file réécrite seulement si elle change ; suppléments/produits des seuls passages affichés
+node tests/caisse/199-partage-calcul-ecrans.js  # Perf : calcul de la file et des coiffeurs partagé 1,5 s entre les écrans, vidé à chaque action ; agenda : terminés du jour seulement
 ```
