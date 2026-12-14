@@ -56,7 +56,9 @@ const get = async (port, p) => { const r = await fetch(`http://127.0.0.1:${port}
     console.log('\n[D] Le schema est applique AVANT d\'accepter des requetes');
     const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
     check('une seule ecoute reseau (app.listen), a l\'interieur de startServer()', (srv.match(/app\.listen\(/g) || []).length === 1 && /function startServer\(\) \{\napp\.listen\(/.test(srv));
-    check('startServer n\'est lance qu\'APRES applySchema (succes OU echec)', /applySchema\([^)]*\)[\s\S]*?\.catch\([\s\S]*?\)\s*\.then\(startServer\)/.test(srv));
+    // Préparation de la base dans src/startupTasks.js (une seule fois, aussi en mode plusieurs exemplaires).
+    const st = fs.readFileSync(path.join(ROOT, 'src/startupTasks.js'), 'utf8');
+    check('startServer n\'est lance qu\'APRES applySchema (succes OU echec)', /applySchema\([^)]*\)[\s\S]*?\.catch\(/.test(st) && /require\('\.\/src\/startupTasks'\)\(\)\.then\(startServer\)/.test(srv));
   } finally {
     children.forEach(c => { try { c.kill('SIGKILL'); } catch (e) { /* deja arrete */ } });
     try { sql("DROP USER IF EXISTS 'sq_limite'@'%'"); } catch (e) { /* ignore */ }
