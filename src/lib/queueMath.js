@@ -260,6 +260,7 @@ async function activeBarberCount(salonId) {
  * salon. Répartit les clients sur la voie (coiffeur) qui se libère le
  * plus tôt.
  */
+const LOCK_ERRORS = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']);
 async function recompute(salonId) {
   const rows = await loadQueue(salonId);
   const duty = await dutyBarbers(salonId);
@@ -306,11 +307,24 @@ async function recompute(salonId) {
       !same(st.duration, u.total_duration_min) || !same(st.price, u.total_price_cents);
   });
   for (const u of changed) {
-    await pool.query(
-      `UPDATE queue SET queue_position = ?, estimated_wait_min = ?,
-       total_duration_min = ?, total_price_cents = ? WHERE id = ? AND salon_id = ?`,
-      [u.position, u.estimated_wait_min, u.total_duration_min, u.total_price_cents, u.id, salonId]
-    );
+    // Ces valeurs sont recalculées à chaque lecture : un blocage avec une autre écriture au même instant
+    // (deadlock / attente de verrou, ex. un encaissement) ne doit jamais faire échouer l'écran. On réessaie une
+    // fois 50 ms plus tard, sinon on passe : la lecture suivante (4 s) réécrira la valeur.
+    const params = [u.position, u.estimated_wait_min, u.total_duration_min, u.total_price_cents, u.id, salonId];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await pool.query(
+          `UPDATE queue SET queue_position = ?, estimated_wait_min = ?,
+           total_duration_min = ?, total_price_cents = ? WHERE id = ? AND salon_id = ?`,
+          params
+        );
+        break;
+      } catch (err) {
+        if (!LOCK_ERRORS.has(err && err.code)) throw err;
+        if (attempt === 0) { await new Promise((r) => setTimeout(r, 50)); continue; }
+        console.warn('[recompute] écriture de la file ignorée (verrou) :', err.code, u.id);
+      }
+    }
   }
 
   return updates;
