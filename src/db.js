@@ -130,6 +130,25 @@ const fmtHm = (hhmm) => hhmm.replace(':', 'h');
  * « Forcer l'ouverture » (mot de passe admin) lève le verrou en cours.
  */
 async function getCaisseLock(salonId, settings, conn) {
+  const lock = await getCaisseLockRaw(salonId, settings, conn);
+  // RDV extra (ajouté par l'équipe avant l'ouverture ou après la fermeture) : la caisse s'ouvre pour l'encaisser,
+  // de 30 min avant son heure à 3 h après. Jamais quand une clôture Z est en attente.
+  if (lock && lock.reason !== 'z_pending' && await extraAppointmentNow(salonId, settings, conn)) return null;
+  return lock;
+}
+async function extraAppointmentNow(salonId, settings, conn) {
+  try {
+    const tz = settings.timezone || 'Europe/Paris';
+    const local = (d) => new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(d);
+    const now = Date.now();
+    const [[r]] = await (conn || pool).query(
+      "SELECT COUNT(*) AS n FROM appointments WHERE salon_id = ? AND extra_by IS NOT NULL AND status = 'confirmed' AND scheduled_at BETWEEN ? AND ?",
+      [salonId, local(new Date(now - 3 * 3600e3)), local(new Date(now + 30 * 60e3))]
+    );
+    return Number(r.n) > 0;
+  } catch (e) { return false; }
+}
+async function getCaisseLockRaw(salonId, settings, conn) {
   const sch = caisseSchedule(settings);
   if (!sch.configured) {
     const until = await legacyLockedUntil(salonId, settings, conn);

@@ -936,6 +936,17 @@ body .tfx > button { transition: color .25s ease, transform .1s ease; }
 .force-tm { background: #ff9f0a; color: #111; border-radius: 99px; padding: 2px 10px; font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .force-chev { margin-left: auto; font-size: 18px; line-height: 1; }
 .force-other { align-self: flex-start; border: none; background: none; padding: 2px 0; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+/* RDV extra (hors horaires, équipe seulement) : même panneau que « Forcer », en violet. */
+.force-wrap-extra .force-link { border-color: #8e5cf7; color: #6c3fd6; }
+[data-theme="dark"] .force-wrap-extra .force-link { color: #b897ff; }
+.force-wrap-extra .force-tm { background: #8e5cf7; color: #fff; }
+.force-extra-box { background: rgba(142,92,247,.13); border: 2px solid #8e5cf7; border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.5; }
+.force-extra-box .force-wt { display: block; color: #6c3fd6; margin-bottom: 2px; }
+[data-theme="dark"] .force-extra-box .force-wt { color: #b897ff; }
+.btn.force-go.force-go-extra { background: #8e5cf7; color: #fff; }
+.forced-info.extra-info { background: rgba(142,92,247,.13); }
+.forced-info.extra-info .fi-ic { background: #8e5cf7; color: #fff; }
+.forced-info.extra-info b { color: #6c3fd6; } [data-theme="dark"] .forced-info.extra-info b { color: #b897ff; }
 
 /* Menus du bas (Mon poste, caisse, espace client) : voir syncBottomBars dans app.js (iPhone, appli sur l'écran d'accueil). */
 .poste-footer, .caisse-footer, .client-footer { translate: 0 var(--vv-shift, 0px); }

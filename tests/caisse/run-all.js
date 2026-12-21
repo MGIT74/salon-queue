@@ -223,6 +223,7 @@ const suite = [
   ['200-plusieurs-exemplaires.js', false, ['exit']],
   ['201-remise-caisse.js', false, ['exit']],
   ['202-file-verrou-sans-erreur.js', false, ['exit']],
+  ['203-rdv-extra.js', false, ['exit']],
 ];
 
 let bad = 0;

@@ -49,9 +49,10 @@ const call = async (method, p, body, h) => { const r = await fetch(BASE + p, { m
     r = await call('GET', '/api/appointments/force-check?barber_id=b2&date=' + D + '&time=11:45&service_id=sv1', null, BOB);
     check('aperçu : la pause apparaît dans le débordement', r.data.ok && (r.data.overlaps || []).some((o) => o.kind === 'pause' && o.minutes === 15), JSON.stringify(r.data));
     r = await call('POST', '/api/appointments/admin-create', Object.assign({}, body, { client_name: 'T169 DansPause', time: '12:10', force: true, force_ack: true }), BOB);
-    check('jamais COMMENCER pendant la pause', r.status === 409 && /pause/.test(r.data.error), JSON.stringify(r.data));
+    // Depuis les RDV « extra » (test 203) : commencer pendant la pause = un RDV extra, tracé comme tel.
+    check('commencer pendant la pause : c\'est un RDV extra (tracé), pas un simple « forcé »', r.status === 200 && r.data.extra === true, JSON.stringify(r.data));
     r = await call('POST', '/api/appointments/admin-create', Object.assign({}, body, { client_name: 'T169 Tard', time: '18:45', force: true, force_ack: true }), BOB);
-    check('jamais après la fin des horaires', r.status === 409, JSON.stringify(r.data));
+    check('après la fin des horaires : RDV extra (tracé)', r.status === 200 && r.data.extra === true, JSON.stringify(r.data));
     const list = await call('GET', '/api/appointments?month=' + D.slice(0, 7) + '&all=1&caisse_view=1', null, BOB);
     const it = (list.data.items || []).find((x) => x.client_name === 'T169 Client');
     check('agenda : forced_by / forced_at envoyés aux écrans', it && it.forced_by === 'Bob' && it.forced_at, JSON.stringify(it && { f: it.forced_by, at: it.forced_at }));
@@ -68,8 +69,8 @@ const call = async (method, p, body, h) => { const r = await fetch(BASE + p, { m
   const app = read('app.js'), p = read('poste.html'), c = read('caisse.html'), d = read('dashboard.html');
   check('fenêtre commune (lien, aperçu, case obligatoire, bouton orange)', /function staffForceHtml\(p\)/.test(app) && /function staffForceInit\(o\)/.test(app) && app.includes('Je prends la responsabilité de ce débordement') && app.includes("go.disabled = !box.checked"));
   check('poste, caisse, admin : « Forcer » dans l\'étape Créneau + force / force_ack envoyés', [[p, 'pa'], [c, 'pa'], [d, 'aa']].every(([h, x]) => h.includes("staffForceHtml('" + x + "')") && h.includes('force: !!state.force, force_ack: !!state.force')));
-  check('heure touchée dans l\'agenda : « Forcer le RDV à 16:40 », un toucher -> avertissement, « Changer l\'heure… »', app.includes("'⚠ Forcer le RDV à <span class=\"force-tm\">'") && app.includes("row.style.display = dt ? 'none' : ''") && app.includes('Changer l\\\'heure…'));
-  check('« Forcer » SEULEMENT si l\'heure touchée tombe dans un espace libre trop court (pas libre en entier, pas déjà prise, jamais sans heure touchée)', /function loadFree\(\) \{\s*forceAt = ''; w\.style\.display = 'none';/.test(app) && /availability\?all=1/.test(app) && app.includes("if (!ov.length || ov.some(function (x) { return x.time <= dt; })) return;") && app.includes("forceAt = dt; paintLink(); w.style.display = '';"));
+  check('heure touchée dans l\'agenda : « Forcer le RDV à 16:40 », un toucher -> avertissement, « Changer l\'heure… »', app.includes("'⚠ Forcer le RDV à ') + '<span class=\"force-tm\">'") && app.includes("row.style.display = dt ? 'none' : ''") && app.includes('Changer l\\\'heure…'));
+  check('« Forcer » SEULEMENT si l\'heure touchée tombe dans un espace libre trop court (pas libre en entier, pas déjà prise, jamais sans heure touchée)', /function loadFree\(\) \{\s*forceAt = ''; forceExtra = false; w\.style\.display = 'none';/.test(app) && /availability\?all=1/.test(app) && app.includes("if (!ov.length || ov.some(function (x) { return x.time <= dt; })) return;") && app.includes("forceAt = dt; paintLink(); w.style.display = '';"));
   check('admin et caisse : heure touchée libre déjà sélectionnée, « Continuer à HH:MM » (comme Mon poste)', [d, c].every((h) => /AllHours = !!prefTime;/.test(h) && h.includes("nx.textContent = 'Continuer à ' + want;") && /-dt-next/.test(h) && h.includes('.aa-slot.pref:not(.sel)')));
   check('« Aucun créneau » : toute la largeur + durée', fs.readFileSync(path.join(__dirname, '../../public/app.css'), 'utf8').includes('.aa-slots > .hint') && p.includes("(r.duration_min ? ' pour ' + formatMinutes(r.duration_min) : '')"));
   check('pages clients : pas de « Forcer »', ['rdv.html', 'compte.html', 'kiosk.html'].every((f) => !read(f).includes('staffForce')));

@@ -302,8 +302,9 @@ async function computeSlotsForBarber(barberId, dateStr, durationMin, rdvSettings
   // Créneaux gardés pendant qu'un client vérifie son email par code (5 min par code), sauf le sien.
   (await verificationHolds(barberId, dateStr, opts.excludeVerificationId)).forEach((r) => busyRanges.push([r[0], r[1] + bufferMin]));
 
-  const startMin = timeToMinutes(schedule.start_time);
-  const endMin = timeToMinutes(schedule.end_time);
+  // RDV extra (équipe) : n'importe quelle heure de 6:00 à minuit, un jour où le coiffeur travaille (voir forceCheck).
+  const startMin = opts.ignoreHours ? EXTRA_MIN_START : timeToMinutes(schedule.start_time);
+  const endMin = opts.ignoreHours ? EXTRA_MAX_END : timeToMinutes(schedule.end_time);
   const paris = nowInParis(rdvSettings.timezone);
   // Une date passée ne doit jamais exposer de créneau, même si l'horaire
   // hebdomadaire du coiffeur est actif ce jour-là.
@@ -596,6 +597,9 @@ async function buildApptItems(salonId, rows) {
         // RDV forcé dans un créneau trop court : par qui, quand (UTC).
         forced_by: r.forced_by || null,
         forced_at: r.forced_at ? utcIso(r.forced_at) : null,
+        // RDV extra (hors horaires, ajouté par l'équipe) : par qui, quand (UTC).
+        extra_by: r.extra_by || null,
+        extra_at: r.extra_at ? utcIso(r.extra_at) : null,
         // Annulé : par qui (« client » : lien de l'email / compte, ou a prévenu le salon ; « salon » : coiffeur ou admin ;
         // null = annulé avant ce suivi, origine inconnue), comment, noté par qui, et quand (UTC).
         cancelled_by: displayStatus === 'cancelled' ? (r.cancelled_by || null) : null,
@@ -1285,16 +1289,38 @@ async function isSalonClosedOnDate(salonId, dateStr) {
  * horaires du coiffeur ni une heure passée.
  * Renvoie { ok, end, overlaps: [{ client_name, time, minutes, kind? }] } ou { ok: false, error }.
  */
+const EXTRA_MIN_START = 6 * 60, EXTRA_MAX_END = 24 * 60;
+/**
+ * Aperçu avant d'ajouter un RDV que les créneaux normaux refusent (équipe seulement) :
+ *  - « Forcer » : dans les horaires, il chevauche le RDV suivant (ou déborde sur une pause) ;
+ *  - « RDV extra » : en dehors des horaires du coiffeur (avant l'ouverture, pendant la pause, après la fermeture),
+ *    de 6:00 à minuit, un jour où il travaille (pas en congé, pas un jour « sans RDV », pas un jour de repos,
+ *    salon pas fermé, pas dans le passé). Jamais proposé en ligne. -> extra: { kind, label }.
+ */
 async function forceCheck(barberId, date, time, durationMin, rdvSettings) {
   const start = timeToMinutes(time), end = start + durationMin;
   const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
   const [breaks] = await pool.query('SELECT start_time, end_time FROM barber_breaks WHERE barber_id = ? AND weekday = ? AND active = 1', [barberId, weekday]);
   const inBreak = breaks.find((b) => start >= timeToMinutes(b.start_time) && start < timeToMinutes(b.end_time));
-  if (inBreak) return { ok: false, error: 'Impossible de forcer à ' + time + ' : c\'est pendant la pause (' + String(inBreak.start_time).slice(0, 5) + ' – ' + String(inBreak.end_time).slice(0, 5) + ').' };
-  const ok = await computeSlotsForBarber(barberId, date, durationMin, rdvSettings,
-    { skipLead: true, atTime: time, ignoreBusyNow: true, ignoreAppointments: true, ignoreBreaks: true });
-  if (!ok.length) {
-    return { ok: false, error: (await walkinRefusal(barberId, date)) || 'Impossible de forcer à ' + time + ' : en dehors des horaires du coiffeur, un congé, ou heure déjà passée.' };
+  const inHours = !inBreak && (await computeSlotsForBarber(barberId, date, durationMin, rdvSettings,
+    { skipLead: true, atTime: time, ignoreBusyNow: true, ignoreAppointments: true, ignoreBreaks: true })).length > 0;
+  let extra = null;
+  if (!inHours) {
+    if (start < EXTRA_MIN_START || end > EXTRA_MAX_END) {
+      return { ok: false, error: 'Un RDV extra se place entre 6:00 et minuit (fin à ' + minutesToTime(Math.min(end, 24 * 60 - 1)) + ' au plus tard).' };
+    }
+    const dayOk = (await computeSlotsForBarber(barberId, date, durationMin, rdvSettings,
+      { skipLead: true, atTime: time, ignoreBusyNow: true, ignoreAppointments: true, ignoreBreaks: true, ignoreHours: true })).length > 0;
+    if (!dayOk) {
+      return { ok: false, error: (await walkinRefusal(barberId, date)) || 'Impossible à ' + time + ' : congé, jour de repos du coiffeur, salon fermé ou heure déjà passée.' };
+    }
+    const [[sch]] = await pool.query('SELECT start_time, end_time FROM barber_schedules WHERE barber_id = ? AND weekday = ? AND active = 1', [barberId, weekday]);
+    const open = timeToMinutes(sch.start_time), close = timeToMinutes(sch.end_time);
+    const hm = (m) => minutesToTime(m).replace(/^0/, '');
+    if (inBreak) extra = { kind: 'pause', label: 'pendant la pause (' + hm(timeToMinutes(inBreak.start_time)) + ' – ' + hm(timeToMinutes(inBreak.end_time)) + ')' };
+    else if (start < open) extra = { kind: 'before', label: "avant l'ouverture (" + hm(open) + ')' };
+    else if (start >= close || end > close) extra = { kind: 'after', label: 'après la fermeture (' + hm(close) + ')' };
+    else extra = { kind: 'hours', label: 'en dehors des horaires' };
   }
   const [rows] = await pool.query(
     `SELECT a.client_name, a.scheduled_at, COALESCE(MAX(bsp.duration_min), MAX(s.duration_min)) AS svc,
@@ -1309,13 +1335,14 @@ async function forceCheck(barberId, date, time, durationMin, rdvSettings) {
     const hm = String(r.scheduled_at).split(' ')[1].slice(0, 5), s0 = timeToMinutes(hm), e0 = s0 + Number(r.svc) + Number(r.ext);
     return { client_name: r.client_name, time: hm, minutes: Math.min(end, e0) - Math.max(start, s0) };
   }).filter((o) => o.minutes > 0);
-  // Débordement sur une pause : signalé comme un chevauchement (kind « pause »).
-  breaks.forEach((b) => {
+  // Débordement sur une pause : signalé comme un chevauchement (kind « pause ») - sauf pour un RDV extra, qui est
+  // justement placé en dehors des horaires (pause comprise).
+  if (!extra) breaks.forEach((b) => {
     const s0 = timeToMinutes(b.start_time), e0 = timeToMinutes(b.end_time), m = Math.min(end, e0) - Math.max(start, s0);
     if (m > 0) overlaps.push({ kind: 'pause', client_name: 'Pause', time: String(b.start_time).slice(0, 5), minutes: m });
   });
   overlaps.sort((x, y) => (x.time < y.time ? -1 : 1));
-  return { ok: true, end: minutesToTime(end), overlaps };
+  return { ok: true, end: minutesToTime(end), overlaps, extra };
 }
 
 // Aperçu avant de forcer (fenêtre orange) : de combien le RDV déborde, et sur qui.
@@ -1329,7 +1356,11 @@ router.get('/force-check', requireAdminOrBarber, wrap(async (req, res) => {
   if (!cat.ok) return res.status(cat.status).json({ error: cat.error });
   const offer = await offerFor(barberId, cat);
   if (!offer.ok) return res.status(offer.status).json({ error: offer.error });
-  res.json(await forceCheck(barberId, date, time, offer.durationMin, await getSettings(req.salon.id)));
+  const fc = await forceCheck(barberId, date, time, offer.durationMin, await getSettings(req.salon.id));
+  if (fc.ok && fc.extra && req.barberId && barberId !== req.actingBarberId) {
+    return res.json({ ok: false, error: 'Un coiffeur ne peut ajouter un RDV extra que pour lui-même.' });
+  }
+  res.json(fc);
 }));
 
 router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (req, res) => {
@@ -1380,7 +1411,7 @@ router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (r
   // coiffeur connecté req.barberId est déjà garanti sûr par
   // barberAuth.js (le PIN est vérifié avec salon_id) - reste utile
   // pour le choix libre de l'admin.
-  let durationMin, forced = false;
+  let durationMin, forced = false, extraInfo = null;
   if (!barber_id) {
     const pick = chooseAnyBarber(await anyBarberCandidates(req.salon.id, cat, date, rdvSettings, () => ({ skipLead: true })), time);
     if (!pick) return res.status(409).json({ error: "Aucun coiffeur n'est libre à ce créneau" });
@@ -1409,7 +1440,12 @@ router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (r
       if (req.body.force === true && req.body.force_ack === true) {
         const fc = await forceCheck(barber_id, date, time, durationMin, rdvSettings);
         if (!fc.ok) return res.status(409).json({ error: fc.error });
-        forced = true;
+        if (fc.extra) {
+          // RDV extra : hors horaires ; « forcé » seulement s'il chevauche en plus un autre RDV.
+          if (req.barberId && barber_id !== req.actingBarberId) return res.status(403).json({ error: 'Un coiffeur ne peut ajouter un RDV extra que pour lui-même.' });
+          extraInfo = fc.extra;
+          forced = (fc.overlaps || []).length > 0;
+        } else forced = true;
       } else {
         return res.status(409).json({ error: (await walkinRefusal(barber_id, date)) || "Ce créneau n'est plus disponible" });
       }
@@ -1419,16 +1455,20 @@ router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (r
   const id = crypto.randomUUID();
   const cancelToken = crypto.randomBytes(24).toString('hex');
   const scheduledAt = date + ' ' + time + ':00';
-  let forcedBy = null;
+  let forcedBy = null, extraBy = null;
+  if (extraInfo) {
+    if (req.barberId) { const [[eb]] = await pool.query('SELECT name FROM barbers WHERE id = ?', [req.actingBarberId || req.barberId]); extraBy = eb ? eb.name : 'un coiffeur'; }
+    else extraBy = "l'admin";
+  }
   if (forced) {
     if (req.barberId) { const [[fb]] = await pool.query('SELECT name FROM barbers WHERE id = ?', [req.barberId]); forcedBy = fb ? fb.name : 'un coiffeur'; }
     else forcedBy = "l'admin";
   }
 
   await pool.query(
-    `INSERT INTO appointments (id, salon_id, barber_id, client_name, email, phone, service_id, scheduled_at, status, cancel_token, client_note, forced_by, forced_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, IF(?, UTC_TIMESTAMP(), NULL))`,
-    [id, req.salon.id, barber_id, client_name, email || null, phone || null, service.id, scheduledAt, cancelToken, clientNote, forcedBy, forced ? 1 : 0]
+    `INSERT INTO appointments (id, salon_id, barber_id, client_name, email, phone, service_id, scheduled_at, status, cancel_token, client_note, forced_by, forced_at, extra_by, extra_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, IF(?, UTC_TIMESTAMP(), NULL), ?, IF(?, UTC_TIMESTAMP(), NULL))`,
+    [id, req.salon.id, barber_id, client_name, email || null, phone || null, service.id, scheduledAt, cancelToken, clientNote, forcedBy, forced ? 1 : 0, extraBy, extraBy ? 1 : 0]
   );
   if (extraIds.length) {
     await pool.query('INSERT INTO appointment_extras (appointment_id, extra_id) VALUES ?', [extraIds.map((eid) => [id, eid])]);
@@ -1465,7 +1505,7 @@ router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (r
   }
 
   const [[assigned]] = await pool.query('SELECT name FROM barbers WHERE id = ?', [barber_id]);
-  res.json({ ok: true, id, barber_id, barber_name: assigned ? assigned.name : null, forced });
+  res.json({ ok: true, id, barber_id, barber_name: assigned ? assigned.name : null, forced, extra: !!extraBy });
 })));
 
 /**
