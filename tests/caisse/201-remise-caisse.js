@@ -92,7 +92,7 @@ const L = (name, price, orig, extra) => Object.assign({ item_type: 'service', it
     sql("DELETE FROM cash_closings WHERE salon_id='s1'");   // la clôture ci-dessus verrouillerait la caisse
     const exe = execSync('ls -d /opt/pw-browsers/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1').toString().trim();
     const b = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
-    const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+    const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(BASE + '/caisse.html?salon=test'); await p.waitForTimeout(1000);
     for (const dg of '1111') await p.click('#keypad [data-k="' + dg + '"]').catch(() => {});
@@ -100,6 +100,10 @@ const L = (name, price, orig, extra) => Object.assign({ item_type: 'service', it
     const setTicket = (lines) => p.evaluate((ls) => { activeBarberId = 'b1'; ticket = ls; ticketQueueId = null; ticketGroup = []; ticketMode = null; ticketDiscount = null; renderTicket(); }, lines);
     await setTicket([L('Coupe + barbe', 2200), L('Cire coiffante', 1200, null, { item_type: 'product' })]);
     check('bouton « Remise » actif avec un ticket', await p.isEnabled('#pay-discount'));
+    await p.waitForTimeout(300);
+    const lift = await p.evaluate(() => { const t = document.querySelector('#app-screen > .topbar').getBoundingClientRect().top, k = document.querySelector('#panel-caisse .ticket-panel').getBoundingClientRect().top; return Math.round(k - t); });
+    check('« Ticket en cours » remonté au niveau du nom du salon', Math.abs(lift) <= 2, lift);
+    check('bouton « Espèces + CB » (partager) avec icône', /Espèces \+ CB/.test(await p.textContent('#pay-partage')) && await p.evaluate(() => !!document.querySelector('#pay-partage svg')));
     await p.click('#pay-discount'); await p.waitForTimeout(400);
     await p.click('#dm-presets [data-preset="10"]');
     await p.click('#dm-reasons [data-reason="Client fidèle"]');
