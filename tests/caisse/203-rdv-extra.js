@@ -47,7 +47,9 @@ try { playwright = require('playwright'); } catch (e) {}
   r = await api('GET', `/api/appointments/force-check?barber_id=b1&date=${OFF}&time=10:00&service_id=sv1`);
   check('jour de repos du coiffeur : refusé', r.body.ok === false, JSON.stringify(r.body));
   r = await fc('08:45', 'b2', H1);
-  check('un coiffeur ne peut pas ajouter un extra pour un collègue', r.body.ok === false && /lui-même/.test(r.body.error), JSON.stringify(r.body));
+  check('sans désigner le collègue (en-tête) : refusé', r.body.ok === false && /lui-même/.test(r.body.error), JSON.stringify(r.body));
+  r = await fc('08:45', 'b2', Object.assign({}, H1, { 'X-Acting-As-Barber-Id': 'b2' }));
+  check('pour un collègue désigné (bulle / « pour un collègue ») : accepté', r.body.ok && r.body.extra, JSON.stringify(r.body));
   r = await fc('08:45', 'b2', HA);
   check('l\'admin peut pour tout le monde', r.body.ok && r.body.extra, JSON.stringify(r.body));
   r = await fc('10:00');
@@ -114,7 +116,7 @@ try { playwright = require('playwright'); } catch (e) {}
     });
     check('blocs violets « Extra » dans l\'agenda (étiquette quand il y a la place)', info.ex.length >= 5 && info.ex.filter((t) => /Extra/.test(t)).length >= 2, JSON.stringify(info.ex));
     check('ma colonne : « + Extra avant 9:30 », « pendant la pause », « après 19:00 »', info.zones.some((t) => /avant 9:30/.test(t)) && info.zones.some((t) => /pause/.test(t)) && info.zones.some((t) => /après 19:00/.test(t)), JSON.stringify(info.zones));
-    check('colonne d\'un collègue : pas de bouton « + Extra »', info.other === 0, info.other);
+    check('colonne d\'un collègue : bouton « + Extra » aussi (l\'équipe peut en ajouter pour un collègue)', info.other > 0, info.other);
     // Ajout par la zone « + Extra après 19:00 » : panneau « RDV extra » ouvert d'office
     await p.click('.pd-col.me .pd-extra-btn >> text=après');
     await p.waitForTimeout(800);

@@ -8271,8 +8271,9 @@ function pdRangeFor(dates, items) {
 }
 var PD_WD = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 var PD_EXTRA_MARGIN = 30;
-/** RDV extra (hors horaires) : l'admin pour tout le monde, un coiffeur seulement dans sa colonne. */
-function pdCanExtra(b, isMe) { if (typeof pdMe === 'function' && !pdMe()) return true; return !!isMe; }
+/** RDV extra (hors horaires) : bouton « + Extra » dans toutes les colonnes (admin, caisse / page Agenda, Mon poste),
+    comme « + Ajouter » : l'équipe peut en ajouter pour un collègue. */
+function pdCanExtra(b, isMe) { return !!b; }
 /** « + Extra … » : ouvre « Ajouter un RDV » à cette heure ; le créneau hors horaires se valide en « RDV extra ». */
 function pdExtraAdd(dateStr, barberId, hm) { pdPrefTime = hm; openPosteAddAppointment(dateStr, barberId); pdPrefTime = null; }
 /** Zones hachurées avant l'ouverture / après la fermeture du coiffeur, et bouton « + Extra pendant la pause ». */
