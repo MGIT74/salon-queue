@@ -221,6 +221,7 @@ const suite = [
   ['198-perf-file-ecritures-supplements.js', false, ['exit']],
   ['199-partage-calcul-ecrans.js', false, ['exit']],
   ['200-plusieurs-exemplaires.js', false, ['exit']],
+  ['201-remise-caisse.js', false, ['exit']],
 ];
 
 let bad = 0;

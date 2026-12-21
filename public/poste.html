@@ -908,7 +908,7 @@
   </button>
 </div>
 
-<script src="/app.js?v=75"></script>
+<script src="/app.js?v=76"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
@@ -3415,7 +3415,7 @@ function adSourceIcon(v) {
 }
 
 function adRenderVisits(items) {
-  document.getElementById('ad-visit-count').textContent = items.length + (items.length > 1 ? ' passages au total' : ' passage au total');
+  document.getElementById('ad-visit-count').textContent = items.length + (items.length > 1 ? ' passages au total' : ' passage au total') + visitsDiscountSummary(items);
   document.getElementById('ad-visits').innerHTML = items.length === 0
     ? '<div class="empty">Aucun passage enregistré</div>'
     : items.slice(0, 4).map(function (v) {
@@ -3423,9 +3423,9 @@ function adRenderVisits(items) {
         var mins = (v.start_at && v.end_at) ? Math.round((new Date(v.end_at) - new Date(v.start_at)) / 60000) : 0;
         return '<div class="ad-visit-row"><div class="ad-visit-date">' + adSourceIcon(v) + when + '</div>' +
           '<div class="ad-visit-meta">' + esc(v.service_name || 'Prestation') +
-          (v.total_price_cents ? ' · ' + eur(v.total_price_cents) : '') +
+          visitPriceHtml(v) +
           ' · <span style="color:' + ((passageCancelLabel(v) || {}).color || AD_STATUS_COLOR[v.status] || 'var(--grey)') + '">' + esc((passageCancelLabel(v) || {}).label || AD_STATUS_LABEL[v.status] || v.status) + '</span>' +
-          (mins > 0 ? ' · ' + formatMinutes(mins) : '') + '</div></div>';
+          (mins > 0 ? ' · ' + formatMinutes(mins) : '') + discountBadgeHtml(v.discount) + '</div></div>';
       }).join('');
 }
 

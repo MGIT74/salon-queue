@@ -971,6 +971,32 @@
   .pay-grid button:disabled { opacity: .4; cursor: default; }
   .pay-split-btn { width: 100%; margin-top: 10px; font-weight: 600; border-radius: 12px; padding: 14px 16px; }
   .pay-split-btn:disabled { opacity: .4; cursor: default; }
+  /* --- Remise en caisse --- */
+  .pay-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .pay-row2 .pay-split-btn { margin-top: 0; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; line-height: 1.2; }
+  .pay-discount-btn.on { background: rgba(52,199,89,.16); color: var(--green); }
+  .ticket-discount { margin: 6px 0 0; }
+  .ticket-discount .td-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(52,199,89,.12); border: 1px solid rgba(52,199,89,.35); }
+  .ticket-discount .td-title { font-size: 13.5px; font-weight: 700; color: var(--green); }
+  .ticket-discount .td-sub { font-size: 12px; color: var(--grey); margin-top: 2px; }
+  .ticket-discount .td-amt { font-size: 14px; font-weight: 700; color: var(--green); white-space: nowrap; }
+  .ticket-discount .td-x { width: 32px; height: 32px; border-radius: 9px; border: none; background: var(--fill); color: var(--ink); cursor: pointer; flex-shrink: 0; font-size: 13px; }
+  .ticket-discount .td-sum { display: flex; justify-content: space-between; font-size: 13px; color: var(--grey); padding: 8px 2px 0; }
+  .line-price s { display: block; font-size: 11.5px; color: var(--grey); font-weight: 400; }
+  .dm-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--fill); border-radius: 12px; padding: 4px; margin-bottom: 12px; }
+  .dm-seg button, .dm-chips button { border: none; border-radius: 9px; padding: 10px 8px; background: transparent; color: var(--grey); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .dm-seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .dm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .dm-chips button { background: var(--fill); color: var(--ink); border-radius: 999px; padding: 9px 13px; }
+  .dm-chips button.on { background: var(--blue-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .dm-label { font-size: 12.5px; color: var(--grey); margin: 4px 0 6px; font-weight: 600; }
+  .dm-recap { background: var(--fill); border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px; font-size: 13.5px; }
+  .dm-recap div { display: flex; justify-content: space-between; padding: 2px 0; }
+  .dm-recap .g { color: var(--green); }
+  .dm-recap .t { font-weight: 700; font-size: 15px; }
+  .dm-lines { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; max-height: 180px; overflow-y: auto; }
+  .dm-lines button { display: flex; justify-content: space-between; gap: 10px; text-align: left; border: 1px solid var(--sep); background: var(--card); color: var(--ink); border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
+  .dm-lines button.on { border-color: var(--accent); background: var(--blue-soft); }
   .pay-grid button:active { transform: scale(.96); }
   .clear-ticket-btn {
     display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -1284,6 +1310,7 @@
         <div id="ticket-mode" class="ticket-mode" style="display:none"></div>
         <div class="ticket-lines" id="ticket-lines"><div class="empty">Aucun article sélectionné</div></div>
         <button type="button" class="ticket-group-add" id="ticket-group-add" style="display:none" onclick="openGroupPayPicker()">+ Payer aussi pour un autre client</button>
+        <div id="ticket-discount" class="ticket-discount" style="display:none"></div>
         <div class="ticket-total"><span class="label">Total</span><span class="amount" id="ticket-total">0,00 €</span></div>
 
         <div id="loyalty-section" style="display:none;margin-bottom:14px">
@@ -1307,7 +1334,13 @@
           <button onclick="pay('especes')" id="pay-especes">Espèces</button>
           <button onclick="pay('cb')" id="pay-cb">CB</button>
         </div>
-        <button class="btn btn-soft pay-split-btn" id="pay-partage" onclick="pay('partage')">Partager (espèces + carte)</button>
+        <div class="pay-row2">
+          <button class="btn btn-soft pay-split-btn pay-discount-btn" id="pay-discount" onclick="openDiscountModal()" disabled>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>
+            Remise
+          </button>
+          <button class="btn btn-soft pay-split-btn" id="pay-partage" onclick="pay('partage')">Partager (espèces + carte)</button>
+        </div>
         <button class="clear-ticket-btn" onclick="clearTicket()">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
           Vider le ticket
@@ -1488,7 +1521,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=75"></script>
+<script src="/app.js?v=76"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/autorefresh.js?v=3"></script>
@@ -1517,6 +1550,11 @@ var ticketModeName = '';
 var ticketDrafts = {}; // { [barberId]: { ticket, ticketQueueId, loyaltyDiscount, loyaltyRewardsAvailable } } - brouillon du ticket en cours de chaque coiffeur, gardé le temps de la session tablette (en mémoire, pas côté serveur)
 var loyaltyRewardsAvailable = null; // remises fidélité débloquées pour le client du ticket : { service: bool, product: bool } (chacune a son propre palier de points)
 var loyaltyDiscount = null; // { index, originalPrice, type } si une réduction fidélité est appliquée
+// Remise en caisse : { mode: 'pct'|'eur', value (% ou centimes), scope: 'all'|'services'|'line', reason, adminToken (validation admin au-delà du plafond) }.
+// « Une ligne » : la ligne choisie porte discount_line: true. Les prix du ticket ne sont PAS modifiés : la remise
+// est recalculée à chaque affichage (discountPlan), et appliquée aux lignes seulement au moment du paiement.
+var ticketDiscount = null;
+var discountAdminPct = 20;   // au-delà : mot de passe admin (réglage du salon, /api/settings/public)
 var marketingSettings = { loyalty_service_discount_pct: 50, loyalty_product_discount_pct: 20 };
 var loyaltyCardDefs = [];   // cartes de fidélité publiées (paliers : remise prestation / produit, article offert)
 var pendingPayments = [];
@@ -1996,7 +2034,8 @@ function saveTicketDraft(barberId) {
     ticketMode: ticketMode,
     ticketModeName: ticketModeName,
     loyaltyDiscount: loyaltyDiscount,
-    loyaltyRewardsAvailable: loyaltyRewardsAvailable
+    loyaltyRewardsAvailable: loyaltyRewardsAvailable,
+    ticketDiscount: ticketDiscount
   };
 }
 
@@ -2013,6 +2052,7 @@ function loadTicketDraft(barberId) {
   ticketModeName = draft ? (draft.ticketModeName || '') : '';
   loyaltyDiscount = draft ? draft.loyaltyDiscount : null;
   loyaltyRewardsAvailable = draft ? draft.loyaltyRewardsAvailable : 0;
+  ticketDiscount = draft ? (draft.ticketDiscount || null) : null;
 }
 
 function selectActiveBarber(barberId) {
@@ -4128,7 +4168,7 @@ function adSourceIcon(v) {
 }
 
 function adRenderVisits(items) {
-  document.getElementById('ad-visit-count').textContent = items.length + (items.length > 1 ? ' passages au total' : ' passage au total');
+  document.getElementById('ad-visit-count').textContent = items.length + (items.length > 1 ? ' passages au total' : ' passage au total') + visitsDiscountSummary(items);
   document.getElementById('ad-visits').innerHTML = items.length === 0
     ? '<div class="empty">Aucun passage enregistré</div>'
     : items.slice(0, 4).map(function (v) {
@@ -4136,9 +4176,9 @@ function adRenderVisits(items) {
         var mins = (v.start_at && v.end_at) ? Math.round((new Date(v.end_at) - new Date(v.start_at)) / 60000) : 0;
         return '<div class="ad-visit-row"><div class="ad-visit-date">' + adSourceIcon(v) + when + '</div>' +
           '<div class="ad-visit-meta">' + esc(v.service_name || 'Prestation') +
-          (v.total_price_cents ? ' · ' + eur(v.total_price_cents) : '') +
+          visitPriceHtml(v) +
           ' · <span style="color:' + ((passageCancelLabel(v) || {}).color || AD_STATUS_COLOR[v.status] || 'var(--grey)') + '">' + esc((passageCancelLabel(v) || {}).label || AD_STATUS_LABEL[v.status] || v.status) + '</span>' +
-          (mins > 0 ? ' · ' + formatMinutes(mins) : '') + '</div></div>';
+          (mins > 0 ? ' · ' + formatMinutes(mins) : '') + discountBadgeHtml(v.discount) + '</div></div>';
       }).join('');
 }
 
@@ -4785,6 +4825,7 @@ function loadInactivitySetting() {
     .then(function (r) { return r.json(); })
     .then(function (d) {
       var seconds = Number(d.caisse_inactivity_seconds) || 15;
+      if (d.discount_admin_pct !== undefined && d.discount_admin_pct !== null && Number.isFinite(Number(d.discount_admin_pct))) discountAdminPct = Number(d.discount_admin_pct);
       INACTIVITY_LIMIT_MS = seconds * 1000;
       resetInactivityTimer();
     })
@@ -4941,6 +4982,7 @@ function printZTicket(id) {
       '<div class="zsection-label">Détail par mode de paiement</div>' +
       (breakdownHtml || '<div class="zline"><span>Aucun détail</span></div>') +
       '<div class="zline total"><span>Total (' + r.sales_count + ' vente' + (r.sales_count > 1 ? 's' : '') + ')</span><span>' + eur(r.total_cents) + '</span></div>' +
+      zDiscountHtml(r) +
       (byBarberHtml ? '<div class="zsection-label">Détail par coiffeur</div>' + byBarberHtml : '') +
       (byItemHtml ? '<div class="zsection-label">Détail par prestation / produit</div>' + byItemHtml : '') +
       (byVatHtml ? '<div class="zsection-label">Détail TVA</div>' + byVatHtml + '<div class="zline total"><span>Total TVA</span><span>' + eur(totalVatCents) + '</span></div>' : '') +
@@ -5820,6 +5862,7 @@ function usePendingForTicket(queueId, quiet) {
   ticketMode = null;
   loyaltyRewardsAvailable = q.loyalty_cards && q.loyalty_cards.length ? q.loyalty_cards : null;
   loyaltyDiscount = null;
+  ticketDiscount = null;
   renderTicket();
   if (!quiet) toast('Ticket de ' + q.client_name + ' chargé — choisissez le paiement');
 }
@@ -5930,6 +5973,7 @@ function useAdvanceForTicket(queueId) {
   ticketModeName = q.client_name;
   loyaltyRewardsAvailable = q.loyalty_cards && q.loyalty_cards.length ? q.loyalty_cards : null;
   loyaltyDiscount = null;
+  ticketDiscount = null;
   renderTicket();
   toast('Ticket de ' + q.client_name + ' chargé (paiement d\'avance) — choisissez le paiement');
 }
@@ -5948,6 +5992,7 @@ function useBalanceForTicket(queueId) {
   ticketModeName = q.client_name;
   loyaltyRewardsAvailable = 0;
   loyaltyDiscount = null;
+  ticketDiscount = null;
   renderTicket();
   toast('Reste à payer de ' + q.client_name + ' chargé — choisissez le paiement');
 }
@@ -6081,11 +6126,211 @@ function clearTicket() {
   ticketQueueId = null;
   ticketGroup = [];
   ticketMode = null;
+  ticketDiscount = null;
   renderTicket();
 }
 
-function ticketTotal() {
+function ticketGross() {
   return ticket.reduce(function (a, l) { return a + l.unit_price_cents * l.quantity; }, 0);
+}
+function ticketTotal() {
+  return ticketGross() - discountPlan().total;
+}
+
+/* ---------- Remise en caisse ---------- */
+/** Ligne remisable : pas une recharge de crédit coiffeur, pas un article déjà offert (0 €), et dans la portée choisie. */
+function discountEligible(l, d) {
+  if (!l || l.credit_barber_id || !(l.unit_price_cents > 0)) return false;
+  if (d.scope === 'services') return l.item_type === 'service' || l.item_type === 'extra';
+  if (d.scope === 'line') return !!l.discount_line;
+  return true;
+}
+/** Remise par unité de chaque ligne (centimes), total remisé, base remisable et total avant remise. */
+function discountPlan(d) {
+  d = d === undefined ? ticketDiscount : d;
+  var per = ticket.map(function () { return 0; });
+  var gross = ticketGross();
+  if (!d) return { per: per, total: 0, base: 0, gross: gross };
+  var elig = ticket.map(function (l) { return discountEligible(l, d); });
+  var base = ticket.reduce(function (a, l, i) { return a + (elig[i] ? l.unit_price_cents * l.quantity : 0); }, 0);
+  if (base <= 0) return { per: per, total: 0, base: 0, gross: gross };
+  if (d.mode === 'pct') {
+    var pct = Math.min(100, Math.max(0, Number(d.value) || 0));
+    ticket.forEach(function (l, i) { if (elig[i]) per[i] = Math.min(l.unit_price_cents, Math.round(l.unit_price_cents * pct / 100)); });
+  } else {
+    var amount = Math.min(base, Math.max(0, Math.round(Number(d.value) || 0)));
+    ticket.forEach(function (l, i) { if (elig[i]) per[i] = Math.floor(amount * l.unit_price_cents / base); });
+    var rest = amount - ticket.reduce(function (a, l, i) { return a + per[i] * l.quantity; }, 0);
+    // Centimes restants : d'abord sur les lignes à l'unité, puis sur une ligne dont la quantité tient dans le reste.
+    for (var pass = 0; pass < 2 && rest > 0; pass++) {
+      for (var i = 0; i < ticket.length && rest > 0; i++) {
+        var l = ticket[i];
+        if (!elig[i] || per[i] >= l.unit_price_cents) continue;
+        if (pass === 0 ? l.quantity !== 1 : l.quantity > rest) continue;
+        per[i] += 1; rest -= l.quantity;
+        if (pass === 0) i = -1;   // on repart du début tant qu'il reste des centimes
+      }
+    }
+  }
+  var total = ticket.reduce(function (a, l, i) { return a + per[i] * l.quantity; }, 0);
+  return { per: per, total: total, base: base, gross: gross };
+}
+function formatPct(v) { return String(Math.round(Number(v) * 100) / 100).replace('.', ','); }
+/** Libellé de la remise : « 10 % » ou « 5,00 € ». */
+function discountLabel(d) {
+  d = d || ticketDiscount;
+  if (!d) return '';
+  return d.mode === 'pct' ? formatPct(d.value) + ' %' : eur(d.value);
+}
+var DISCOUNT_SCOPE_LABELS = { all: 'sur le ticket', services: 'sur les prestations', line: 'sur une ligne' };
+var DISCOUNT_REASONS = ['Client fidèle', 'Geste commercial', 'Retard / attente', 'Famille / ami'];
+
+function renderDiscountBox(plan) {
+  var box = document.getElementById('ticket-discount');
+  var btn = document.getElementById('pay-discount');
+  if (btn) btn.classList.toggle('on', !!(ticketDiscount && plan.total > 0));
+  if (!box) return;
+  if (!ticketDiscount || !(plan.total > 0)) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  var who = allBarbers.find(function (b) { return b.id === activeBarberId; });
+  box.style.display = 'block';
+  box.innerHTML = '<div class="td-box"><div><div class="td-title">Remise ' + esc(discountLabel()) + ' ' + esc(DISCOUNT_SCOPE_LABELS[ticketDiscount.scope] || '') + '</div>' +
+      '<div class="td-sub">Motif : ' + esc(ticketDiscount.reason) + (who ? ' · par ' + esc(who.name) : '') + (ticketDiscount.adminToken ? ' · validé admin' : '') + '</div></div>' +
+      '<div style="display:flex;align-items:center;gap:8px"><span class="td-amt">−' + eur(plan.total) + '</span>' +
+      '<button type="button" class="td-x" title="Retirer la remise" aria-label="Retirer la remise" onclick="removeTicketDiscount()">✕</button></div></div>' +
+    '<div class="td-sum"><span>Sous-total</span><span>' + eur(plan.gross) + '</span></div>';
+}
+
+function removeTicketDiscount() {
+  ticketDiscount = null;
+  ticket.forEach(function (l) { delete l.discount_line; });
+  renderTicket();
+}
+
+function openDiscountModal() {
+  if (!ticket.length) return;
+  if (document.getElementById('gift-checkbox') && document.getElementById('gift-checkbox').checked) { toast('Pas de remise sur une carte cadeau.', true); return; }
+  var lineIdx = ticket.findIndex(function (l) { return l.discount_line; });
+  var st = ticketDiscount ? { mode: ticketDiscount.mode, value: ticketDiscount.value, scope: ticketDiscount.scope, reason: ticketDiscount.reason, line: lineIdx }
+    : { mode: 'pct', value: 10, scope: 'all', reason: '', line: -1 };
+  var otherReason = st.reason && DISCOUNT_REASONS.indexOf(st.reason) === -1;
+  var keptToken = ticketDiscount && ticketDiscount.adminToken ? ticketDiscount.adminToken : null;
+  var overlay = _buildModal(
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">' +
+      '<div class="modal-title" style="margin:0">Remise</div>' +
+      '<button type="button" id="dm-close" aria-label="Fermer" style="background:var(--fill);border:none;width:32px;height:32px;border-radius:50%;color:var(--grey);font-size:14px;cursor:pointer">✕</button></div>' +
+    '<div class="dm-seg" id="dm-mode"><button type="button" data-mode="pct">En %</button><button type="button" data-mode="eur">En €</button></div>' +
+    '<div class="dm-chips" id="dm-presets"></div>' +
+    '<input id="dm-value" class="modal-input" inputmode="decimal" autocomplete="off" style="margin-bottom:12px">' +
+    '<div class="dm-label">S\'applique sur</div>' +
+    '<div class="dm-chips" id="dm-scope"><button type="button" data-scope="all">Tout le ticket</button><button type="button" data-scope="services">Prestations</button><button type="button" data-scope="line">Une ligne</button></div>' +
+    '<div class="dm-lines" id="dm-lines" style="display:none"></div>' +
+    '<div class="dm-label">Motif (obligatoire)</div>' +
+    '<div class="dm-chips" id="dm-reasons">' + DISCOUNT_REASONS.map(function (r) { return '<button type="button" data-reason="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '<button type="button" data-reason="__other">Autre…</button></div>' +
+    '<input id="dm-other" class="modal-input" maxlength="100" placeholder="Précisez le motif" style="display:none;margin-bottom:12px">' +
+    '<div class="dm-recap" id="dm-recap"></div>' +
+    '<div id="dm-admin" style="display:none;margin-bottom:12px"><div class="dm-label" id="dm-admin-label"></div><input id="dm-admin-pw" class="modal-input" type="password" autocomplete="off" placeholder="Mot de passe admin"></div>' +
+    '<button type="button" class="btn btn-primary" id="dm-apply" style="width:100%;padding:14px;font-size:16px">Appliquer la remise</button>'
+  );
+  var $ = function (id) { return overlay.querySelector('#' + id); };
+  if (otherReason) { st.reason = '__other'; $('dm-other').value = ticketDiscount.reason; }
+  function setValueField() {
+    $('dm-value').value = st.mode === 'pct' ? formatPct(st.value) : (st.value / 100).toFixed(2).replace('.', ',');
+    $('dm-value').placeholder = st.mode === 'pct' ? 'Autre pourcentage' : 'Montant en euros';
+  }
+  function readValue() {
+    var t = String($('dm-value').value || '').trim().replace(',', '.').replace(/[%€\s]/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+    var n = parseFloat(t);
+    return st.mode === 'pct' ? n : Math.round(n * 100);
+  }
+  function draft() {
+    var v = readValue();
+    var reason = st.reason === '__other' ? String($('dm-other').value || '').trim() : st.reason;
+    return { mode: st.mode, value: v === null ? 0 : v, scope: st.scope, reason: reason };
+  }
+  function planFor(d) {
+    // Portée « une ligne » : on simule le drapeau sur la ligne choisie sans toucher au ticket.
+    var saved = ticket.map(function (l) { return l.discount_line; });
+    ticket.forEach(function (l, i) { l.discount_line = d.scope === 'line' && i === st.line; });
+    var p = discountPlan(d);
+    ticket.forEach(function (l, i) { if (saved[i]) l.discount_line = true; else delete l.discount_line; });
+    return p;
+  }
+  function render() {
+    overlay.querySelectorAll('#dm-mode button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-mode') === st.mode); });
+    var presets = st.mode === 'pct' ? [5, 10, 15, 20] : [100, 200, 300, 500];
+    var v = readValue();
+    $('dm-presets').innerHTML = presets.map(function (p) {
+      return '<button type="button" data-preset="' + p + '" class="' + (v === p ? 'on' : '') + '">' + (st.mode === 'pct' ? p + ' %' : eur(p)) + '</button>';
+    }).join('');
+    overlay.querySelectorAll('#dm-scope button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-scope') === st.scope); });
+    overlay.querySelectorAll('#dm-reasons button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-reason') === st.reason); });
+    $('dm-other').style.display = st.reason === '__other' ? 'block' : 'none';
+    var lines = $('dm-lines');
+    lines.style.display = st.scope === 'line' ? 'flex' : 'none';
+    if (st.scope === 'line') {
+      lines.innerHTML = ticket.map(function (l, i) {
+        var ok = discountEligible(Object.assign({}, l, { discount_line: true }), { scope: 'line' });
+        return ok ? '<button type="button" data-line="' + i + '" class="' + (st.line === i ? 'on' : '') + '"><span>' + esc(l.quantity > 1 ? l.quantity + ' × ' + l.item_name : l.item_name) + '</span><span>' + eur(l.unit_price_cents * l.quantity) + '</span></button>' : '';
+      }).join('');
+    }
+    var d = draft(), p = planFor(d);
+    var pct = p.gross > 0 ? p.total * 100 / p.gross : 0;
+    $('dm-recap').innerHTML = '<div><span>Avant remise</span><span>' + eur(p.gross) + '</span></div>' +
+      '<div class="g"><span>Remise' + (d.value ? ' ' + esc(discountLabel(d)) : '') + '</span><span>−' + eur(p.total) + '</span></div>' +
+      '<div class="t"><span>Nouveau total</span><span>' + eur(p.gross - p.total) + '</span></div>';
+    var needAdmin = pct > discountAdminPct + 1e-9;
+    $('dm-admin').style.display = needAdmin && !keptToken ? 'block' : 'none';
+    $('dm-admin-label').textContent = 'Remise de ' + formatPct(pct) + ' % du ticket (au-delà de ' + discountAdminPct + ' %) : mot de passe admin requis';
+    return { d: d, p: p, needAdmin: needAdmin };
+  }
+  overlay.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('button') : null;
+    if (e.target === overlay || (t && t.id === 'dm-close')) { _closeModal(overlay); return; }
+    if (!t) return;
+    if (t.hasAttribute('data-mode')) {
+      var m = t.getAttribute('data-mode');
+      if (m !== st.mode) { st.mode = m; st.value = m === 'pct' ? 10 : 200; setValueField(); }
+    } else if (t.hasAttribute('data-preset')) {
+      st.value = Number(t.getAttribute('data-preset')); setValueField();
+    } else if (t.hasAttribute('data-scope')) {
+      st.scope = t.getAttribute('data-scope');
+      if (st.scope === 'line' && st.line < 0) st.line = ticket.findIndex(function (l) { return discountEligible(Object.assign({}, l, { discount_line: true }), { scope: 'line' }); });
+    } else if (t.hasAttribute('data-line')) {
+      st.line = Number(t.getAttribute('data-line'));
+    } else if (t.hasAttribute('data-reason')) {
+      st.reason = t.getAttribute('data-reason');
+      if (st.reason === '__other') setTimeout(function () { $('dm-other').focus(); }, 30);
+    } else if (t.id === 'dm-apply') {
+      var r = render();
+      if (readValue() === null || !(r.p.total > 0)) { toast(st.mode === 'pct' ? 'Indiquez un pourcentage valide.' : 'Indiquez un montant valide.', true); return; }
+      if (r.d.mode === 'pct' && r.d.value > 100) { toast('La remise ne peut pas dépasser 100 %.', true); return; }
+      if (r.d.mode === 'eur' && r.d.value > r.p.base) { toast('La remise ne peut pas dépasser ' + eur(r.p.base) + '.', true); return; }
+      if (!r.d.reason) { toast('Choisissez le motif de la remise.', true); return; }
+      var apply = function (token) {
+        ticket.forEach(function (l, i) { if (r.d.scope === 'line' && i === st.line) l.discount_line = true; else delete l.discount_line; });
+        ticketDiscount = { mode: r.d.mode, value: r.d.value, scope: r.d.scope, reason: r.d.reason.slice(0, 100), adminToken: token || null };
+        _closeModal(overlay);
+        renderTicket();
+        toast('Remise ' + discountLabel() + ' appliquée (−' + eur(r.p.total) + ')');
+      };
+      if (!r.needAdmin) { apply(null); return; }
+      if (keptToken) { apply(keptToken); return; }   // déjà validée par l'admin sur ce ticket
+      var pw = String($('dm-admin-pw').value || '');
+      if (!pw) { toast('Mot de passe admin requis pour cette remise.', true); $('dm-admin-pw').focus(); return; }
+      t.disabled = true;
+      // Le mot de passe est vérifié tout de suite par le serveur, qui rend un jeton de validation (le mot de passe n'est pas gardé).
+      barberApi('/api/sales/discount-approval', { method: 'POST', body: { password: pw } })
+        .then(function (res) { apply(res.token); })
+        .catch(function (e) { t.disabled = false; toast(e.message, true); });
+      return;
+    } else return;
+    render();
+  });
+  $('dm-value').addEventListener('input', render);
+  $('dm-other').addEventListener('input', render);
+  setValueField();
+  render();
 }
 
 function ticketLineHtml(l, i, justAddedIndex) {
@@ -6097,8 +6342,15 @@ function ticketLineHtml(l, i, justAddedIndex) {
             '<span class="qty-val">' + l.quantity + '</span>' +
             '<button onclick="changeQty(' + i + ',1)">+</button>' +
           '</div>' +
-          '<div class="line-price">' + eur(l.unit_price_cents * l.quantity) + '</div>' +
+          '<div class="line-price">' + linePriceHtml(l, i) + '</div>' +
           '</div>';
+}
+
+/** Prix d'une ligne du ticket : remisée -> ancien prix barré au-dessus du prix remisé. */
+function linePriceHtml(l, i) {
+  var plan = discountPlan(), d = plan.per[i] || 0;
+  if (!d) return eur(l.unit_price_cents * l.quantity);
+  return '<s>' + eur(l.unit_price_cents * l.quantity) + '</s>' + eur((l.unit_price_cents - d) * l.quantity);
 }
 
 /** Ticket groupé : les lignes rangées par personne (le payeur d'abord), chaque autre personne retirable. */
@@ -6107,7 +6359,8 @@ function ticketLinesHtml(justAddedIndex) {
   var all = ticket.map(function (l, i) { return { l: l, i: i }; });
   if (!ticketGroup.length) return all.map(function (x) { return ticketLineHtml(x.l, x.i, justAddedIndex); }).join('');
   var payer = pendingById(ticketQueueId);
-  var sum = function (rows) { return rows.reduce(function (a, x) { return a + x.l.unit_price_cents * x.l.quantity; }, 0); };
+  var gplan = discountPlan();
+  var sum = function (rows) { return rows.reduce(function (a, x) { return a + (x.l.unit_price_cents - (gplan.per[x.i] || 0)) * x.l.quantity; }, 0); };
   var mine = all.filter(function (x) { return !x.l.person || x.l.person === ticketQueueId; });
   var html = '<div class="ticket-person"><span>' + esc(payer ? payer.client_name : 'Client') + ' <span class="who-pays">· paie</span></span><span>' + eur(sum(mine)) + '</span></div>' +
     mine.map(function (x) { return ticketLineHtml(x.l, x.i, justAddedIndex); }).join('');
@@ -6133,9 +6386,13 @@ function renderTicket(justAddedIndex) {
       ? 'Paiement d\'avance — ' + ticketModeName + ' (garde sa place dans la file)'
       : 'Reste à payer — ' + ticketModeName + ' (déjà réglé d\'avance)');
   }
-  var total = ticketTotal();
+  // Remise dont la ligne a disparu (ou ticket vidé) : retirée d'elle-même.
+  if (ticketDiscount && !(discountPlan().total > 0)) ticketDiscount = null;
+  var plan = discountPlan();
+  var total = plan.gross - plan.total;
   document.getElementById('ticket-total').textContent = eur(total);
-  ['especes', 'cb', 'partage'].forEach(function (m) {
+  renderDiscountBox(plan);
+  ['especes', 'cb', 'partage', 'discount'].forEach(function (m) {
     document.getElementById('pay-' + m).disabled = ticket.length === 0;
   });
   syncGridSel();
@@ -6318,6 +6575,7 @@ function setPayButtonsLocked(locked) {
   document.getElementById('pay-especes').disabled = locked || ticket.length === 0;
   document.getElementById('pay-cb').disabled = locked || ticket.length === 0;
   document.getElementById('pay-partage').disabled = locked || ticket.length === 0;
+  document.getElementById('pay-discount').disabled = locked || ticket.length === 0;
 }
 
 function pay(method, cashCents) {
@@ -6348,19 +6606,31 @@ function pay(method, cashCents) {
     gift = { recipient_name: gName, recipient_phone: gPhone, recipient_email: gEmail };
   }
 
+  if (gift && ticketDiscount && discountPlan().total > 0) { toast('Pas de remise sur une carte cadeau : retirez la remise ou décochez « cadeau ».', true); return; }
+
   paymentInFlight = true;
   setPayButtonsLocked(true);
 
   var total = ticketTotal();
+  // Remise : chaque ligne part avec son prix remisé (ce qui est encaissé) et son prix d'origine.
+  var dplan = discountPlan();
+  var withDiscount = function (l, i) {
+    var d = dplan.per[i] || 0;
+    var line = Object.assign({}, l);
+    delete line.discount_line;
+    if (d > 0) { line.original_price_cents = l.unit_price_cents; line.unit_price_cents = l.unit_price_cents - d; }
+    return line;
+  };
   var linkedQueueId = ticketQueueId;
   // Ticket groupé : chaque ligne part avec sa personne (queue_id) ; celles du payeur (et ses ajouts) sont à son nom.
   var groupIds = ticketGroup.map(function (g) { return g.id; });
   var payerEntry = groupIds.length ? pendingById(ticketQueueId) : null;
-  var soldTicket = !groupIds.length ? ticket.slice() : ticket.map(function (l) {
-    return Object.assign({}, l, l.person ? { queue_id: l.person } : { queue_id: ticketQueueId, person_name: payerEntry ? payerEntry.client_name : '' });
+  var soldTicket = !groupIds.length ? ticket.map(withDiscount) : ticket.map(function (l, i) {
+    return Object.assign(withDiscount(l, i), l.person ? { queue_id: l.person } : { queue_id: ticketQueueId, person_name: payerEntry ? payerEntry.client_name : '' });
   });
+  var saleDiscount = dplan.total > 0 ? { label: discountLabel(), reason: ticketDiscount.reason, admin_token: ticketDiscount.adminToken || undefined } : null;
   var usedLoyalty = loyaltyDiscount ? { card_id: loyaltyDiscount.card_id, tier_id: loyaltyDiscount.tier_id } : false; // le serveur retire les points de CE palier
-  var saleCtx = { method: method, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? total - cashCents : total, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds, ticketSig: currentTicketSig() };
+  var saleCtx = { method: method, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? total - cashCents : total, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds, ticketSig: currentTicketSig(), discount: saleDiscount };
 
   if (method === 'cb') {
     startTpePayment(saleCtx);
@@ -6546,7 +6816,7 @@ function confirmPaidOnTerminal() {
 
 // Signature du ticket affiché : une vente confirmée EN RETARD ne doit vider le ticket que s'il s'agit toujours du même.
 function currentTicketSig() {
-  return JSON.stringify([ticketQueueId || null, (ticket || []).map(function (l) { return [l.item_type, l.item_id, l.quantity, l.unit_price_cents, l.person || null]; })]);
+  return JSON.stringify([ticketQueueId || null, (ticket || []).map(function (l) { return [l.item_type, l.item_id, l.quantity, l.unit_price_cents, l.person || null]; }), discountPlan().total]);
 }
 
 // Vrai quand le terminal n'a pas répondu à temps : le client a peut-être
@@ -6610,7 +6880,8 @@ function finalizeSale(saleCtx) {
       group_queue_ids: saleCtx.groupIds && saleCtx.groupIds.length ? saleCtx.groupIds : undefined,
       balance: saleCtx.ticketMode === 'balance' ? true : undefined,
       gift: saleCtx.gift, loyalty_redeem: saleCtx.usedLoyalty, client_request_id: saleCtx.requestId,
-      card_manual: saleCtx.cardManual ? true : undefined
+      card_manual: saleCtx.cardManual ? true : undefined,
+      discount: saleCtx.discount || undefined
     }
   }).then(function (r) {
     saleCtx.finalized = true;
@@ -6626,7 +6897,7 @@ function finalizeSale(saleCtx) {
       code: r.gift.code, recipient_name: saleCtx.gift && saleCtx.gift.recipient_name,
       items: saleCtx.soldTicket, amount_cents: saleCtx.total
     } : null;
-    showReceipt(saleCtx.soldTicket, saleCtx.total, saleCtx.method, { ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, gift: giftCoupon });
+    showReceipt(saleCtx.soldTicket, saleCtx.total, saleCtx.method, { ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, gift: giftCoupon, discount: saleCtx.discount });
     // Si un cadeau a été créé, on avertit toujours le coiffeur si l'email
     // du code n'est pas parti (SMTP non configuré, panne...) - sans ça,
     // le client repart sans son code et personne ne s'en aperçoit avant
@@ -6659,6 +6930,7 @@ function finalizeSale(saleCtx) {
     ticketMode = null;
     loyaltyRewardsAvailable = 0;
     loyaltyDiscount = null;
+    ticketDiscount = null;
     document.getElementById('gift-checkbox').checked = false;
     document.getElementById('gift-name').value = '';
     document.getElementById('gift-phone').value = '';
@@ -6835,13 +7107,17 @@ function showReceipt(lines, total, method, opts) {
     (barberName ? '<div class="rline"><span>Coiffeur</span><span>' + esc(barberName) + '</span></div>' : '') +
     '<div class="rsep"></div>';
 
+  // Remise : chaque article à son prix d'origine, puis « Sous-total » et « Remise » avant le total.
+  var rd = receiptDiscount(lines, opts.discount);
   var itemsHtml = lines.map(function (l) {
-    return '<div class="rline"><span>' + l.quantity + ' × ' + esc(receiptItemName(l)) + '</span><span>' + eur(l.unit_price_cents * l.quantity) + '</span></div>';
+    return '<div class="rline"><span>' + l.quantity + ' × ' + esc(receiptItemName(l)) + '</span><span>' + eur(receiptLineCents(l)) + '</span></div>';
   }).join('');
 
   var articleCount = lines.reduce(function (n, l) { return n + l.quantity; }, 0);
   var summaryHtml = '<div class="rsep"></div>' +
     '<div class="rline"><span>Nombre d\'articles</span><span>' + articleCount + '</span></div>' +
+    (rd ? '<div class="rline"><span>Sous-total</span><span>' + eur(rd.gross) + '</span></div>' +
+      '<div class="rline"><span>' + esc(rd.title) + '</span><span>-' + eur(rd.cents) + '</span></div>' : '') +
     '<div class="rline rtotal"><span>TOTAL TTC</span><span>' + eur(total) + '</span></div>';
 
   // Détail TVA par taux (regroupe les articles dont le taux calculé est
@@ -6921,8 +7197,22 @@ function showReceipt(lines, total, method, opts) {
   currentReceiptCtx = {
     lines: lines, total: total, method: method, cashCents: opts.cashCents,
     whenDate: whenDate, ticketNumber: ticketNumber, barberName: barberName, salonName: salonName,
-    gift: opts.gift || null
+    gift: opts.gift || null, discount: opts.discount || null
   };
+}
+
+/** Prix d'une ligne sur le reçu : son prix d'origine si elle a été remisée (la remise est détaillée à part). */
+function receiptLineCents(l) {
+  var orig = l.original_price_cents !== undefined && l.original_price_cents !== null ? Number(l.original_price_cents) : null;
+  return (orig !== null && orig > l.unit_price_cents ? orig : l.unit_price_cents) * l.quantity;
+}
+/** Remise du reçu (calculée sur les lignes elles-mêmes) : { gross, cents, title } ou null. */
+function receiptDiscount(lines, d) {
+  var gross = 0, paid = 0;
+  lines.forEach(function (l) { gross += receiptLineCents(l); paid += l.unit_price_cents * l.quantity; });
+  if (gross <= paid) return null;
+  var lbl = d && d.label && /%/.test(d.label) ? ' ' + d.label : '';
+  return { gross: gross, cents: gross - paid, title: 'Remise' + lbl + (d && d.reason ? ' (' + d.reason + ')' : '') };
 }
 
 /** Prestations offertes par la carte cadeau, en une ligne (« Coupe + barbe »). */
@@ -6974,7 +7264,7 @@ function printReceiptSilent() {
     }
     var ctx = currentReceiptCtx;
     var ticketText = buildReceiptText(ctx.lines, ctx.total, ctx.method, {
-      cashCents: ctx.cashCents,
+      cashCents: ctx.cashCents, discount: ctx.discount,
       whenDate: ctx.whenDate, ticketNumber: ctx.ticketNumber,
       barberName: ctx.barberName, salonName: ctx.salonName,
       gift: ctx.gift, escpos: cfg.tpe_print_mode !== 'text'
@@ -7072,13 +7362,18 @@ function buildReceiptText(lines, total, method, o) {
   out.push(sep());
 
   lines.forEach(function (l) {
-    itemLines(l.quantity + ' x ' + receiptItemName(l), money(l.unit_price_cents * l.quantity))
+    itemLines(l.quantity + ' x ' + receiptItemName(l), money(receiptLineCents(l)))
       .forEach(function (t) { out.push(t); });
   });
 
   var articleCount = lines.reduce(function (n, l) { return n + l.quantity; }, 0);
+  var rdT = receiptDiscount(lines, o.discount);
   out.push(sep());
   out.push(twoCols('Articles', String(articleCount)));
+  if (rdT) {
+    out.push(twoCols('Sous-total', money(rdT.gross)));
+    itemLines(rdT.title.replace(/€/g, 'EUR'), '-' + money(rdT.cents)).forEach(function (t) { out.push(t); });
+  }
   out.push(twoCols('TOTAL TTC', money(o.total != null ? o.total : total)));
 
   if (legalInfo.vat_number) {
@@ -7215,7 +7510,7 @@ function renderHistoryList() {
       // Payé d'avance (avant la coupe) / reste à payer (complément réglé ensuite) : marqués (comme la fiche coiffeur de l'admin).
       '<div class="history-sale-head"><span>' + esc(s.barber_name || 'Non assigné') + ' · ' + esc(PAYMENT_LABELS[s.payment_method] || s.payment_method) +
         (s.card_manual_by ? '<span class="hs-badge amber" title="Réponse du terminal non reçue : paiement vérifié sur le terminal et validé à la main">validée à la main · ' + esc(s.card_manual_by) + '</span>' : '') +
-        (s.advance ? '<span class="hs-badge green">✓ Payé d\'avance</span>' : s.balance ? '<span class="hs-badge blue">Reste à payer</span>' : '') + '</span>' +
+        (s.advance ? '<span class="hs-badge green">✓ Payé d\'avance</span>' : s.balance ? '<span class="hs-badge blue">Reste à payer</span>' : '') + saleDiscountBadgeHtml(s) + '</span>' +
       '<span class="amount">' + eur(s.total_price_cents) + '</span></div>' +
       '<div class="history-sale-when">' + when + (s.client_name ? ' · ' + esc(s.client_name) + (s.advance ? ', avant sa coupe' : '') : '') + '</div>' +
       '<div class="history-sale-items">' + itemsHtml + '</div>' +
@@ -7226,7 +7521,8 @@ function renderHistoryList() {
 
 function reprintSale(index) {
   var s = historySalesCache[index];
-  showReceipt(s.items, s.total_price_cents, s.payment_method, { when: s.created_at, barberName: s.barber_name || 'Non assigné', ticketNumber: s.ticket_number, cashCents: s.cash_cents });
+  showReceipt(s.items, s.total_price_cents, s.payment_method, { when: s.created_at, barberName: s.barber_name || 'Non assigné', ticketNumber: s.ticket_number, cashCents: s.cash_cents,
+    discount: Number(s.discount_cents) > 0 ? { label: s.discount_label, reason: s.discount_reason } : null });
 }
 
 // Ouvre le tiroir-caisse sans passer par une vente (pour rendre la

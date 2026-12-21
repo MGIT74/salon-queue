@@ -15,6 +15,7 @@ const { resolveServiceId } = require('../lib/extrasOnly');
 const { PASSAGE_OF_LINE, saleForPassage, passageCountOfSale } = require('../lib/salePassage');
 const { contactError, isValidEmail, isValidPhone } = require('../lib/contact');
 const clientAccount = require('../lib/clientAccount');
+const { discountsByQueueId } = require('../lib/saleDiscounts');
 const { isBlocked, recordFailure, recordSuccess, signupRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
@@ -1418,6 +1419,9 @@ router.get('/history', requireAdmin, wrap(async (req, res) => {
     items = items.slice(offset, offset + perPage);
   }
   const shownTotal = filteredTotal == null ? total : filteredTotal;
+  // Remise accordée en caisse sur ces passages (badge dans la liste Clients).
+  const disc = await discountsByQueueId(req.salon.id, items.map((it) => it.id));
+  items.forEach((it) => { if (disc[it.id]) it.discount = disc[it.id]; });
   res.json({
     ok: true,
     items,
@@ -1547,6 +1551,9 @@ router.get('/:id/client-history', requireAdminOrBarber, wrap(async (req, res) =>
       ...passageCancelInfo(r)
     }));
 
+  // Remise accordée en caisse sur ce passage (prix barré + badge dans l'historique des tiroirs).
+  const disc = await discountsByQueueId(req.salon.id, items.map((it) => it.id));
+  items.forEach((it) => { if (disc[it.id]) it.discount = disc[it.id]; });
   res.json({ ok: true, items });
 }));
 
@@ -1589,6 +1596,9 @@ router.get('/client-history-by-contact', requireAdminOrBarber, wrap(async (req, 
       ...passageCancelInfo(r)
     }));
 
+  // Remise accordée en caisse sur ce passage (prix barré + badge dans l'historique des tiroirs).
+  const disc = await discountsByQueueId(req.salon.id, items.map((it) => it.id));
+  items.forEach((it) => { if (disc[it.id]) it.discount = disc[it.id]; });
   res.json({ ok: true, items });
 }));
 

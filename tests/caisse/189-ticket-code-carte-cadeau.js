@@ -11,7 +11,7 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
 const ctx = {};
 // eslint-disable-next-line no-new-func
 new Function('ctx', 'var CURRENCY = "EUR"; var legalInfo = { siret: "12345678900011" }; var PAYMENT_LABELS = { cb: "Carte bancaire", especes: "Especes" };\n' +
-  ['paymentRowsFor', 'vatRateFor', 'receiptItemName', 'giftCouponItemsLabel', 'buildReceiptText'].map(fnSrc).join('\n') +
+  ['paymentRowsFor', 'vatRateFor', 'receiptItemName', 'receiptLineCents', 'receiptDiscount', 'giftCouponItemsLabel', 'buildReceiptText'].map(fnSrc).join('\n') +
   '\nctx.build = buildReceiptText; ctx.label = giftCouponItemsLabel;')(ctx);
 
 const lines = [{ quantity: 1, item_name: 'Coupe + barbe', unit_price_cents: 2800, item_type: 'service' }];
