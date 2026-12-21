@@ -133,6 +133,15 @@ try { playwright = require('playwright'); } catch (e) {}
     await b.close();
   }
 
+  // Vue Jour (caisse / page Agenda, Mon poste, dashboard) : 30 min de plus avant ET après les horaires, même sans
+  // RDV ce soir-là (avant : la grille s'arrêtait pile à la fermeture, pas de zone « + Extra après »), et étiquette
+  // « Extra » aussi sur un bloc étroit et dans la vue Semaine.
+  const fs = require('fs'), path = require('path');
+  ['caisse', 'poste', 'dashboard'].forEach((f) => {
+    const src = fs.readFileSync(path.join(__dirname, '../../public/' + f + '.html'), 'utf8');
+    check(f + ' : vue Jour élargie de 30 min avant / après les horaires', src.includes('hi = hi.map(function (m) { return Math.min(24 * 60, m + PD_EXTRA_MARGIN); });'));
+    check(f + ' : étiquette « Extra » même en bloc étroit, et en vue Semaine', src.includes("(a.extra_by ? '<span class=\"pd-extra-tag\"") && src.includes("(a.extra_by ? ' extra' : '') + '\" data-id=\"' + esc(a.id) + '\" ' +") && src.includes("if (a.extra_by) color = '#8e5cf7';"));
+  });
   clean(); restoreSchedules();
   console.log(`\n${pass} OK, ${fail} ECHEC`);
   process.exit(fail ? 1 : 0);

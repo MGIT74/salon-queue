@@ -3146,6 +3146,8 @@ function posteDayHtml(dateStr, opts) {
   if (meDay) { lo.push(meDay.start); hi.push(meDay.end); }
   // Horaires des collègues aussi : leurs créneaux libres doivent tenir dans la grille.
   team.forEach(function (t) { var d = pdBarberDay((allBarbers || []).find(function (x) { return x.id === t.id; }), dateStr); if (d) { lo.push(d.start); hi.push(d.end); } });
+  // RDV extra : 30 min de plus avant l'ouverture et après la fermeture (zones « + Extra avant / après »).
+  lo = lo.map(function (m) { return Math.max(6 * 60, m - PD_EXTRA_MARGIN); }); hi = hi.map(function (m) { return Math.min(24 * 60, m + PD_EXTRA_MARGIN); });
   items.forEach(function (it) { lo.push(it.start); hi.push(it.end); });
   var R0 = Math.floor(Math.min.apply(null, lo) / 60) * 60, R1 = Math.ceil(Math.max.apply(null, hi) / 60) * 60;
   if (R1 - R0 < 4 * 60) R1 = R0 + 4 * 60;
@@ -3299,7 +3301,7 @@ function posteDayHtml(dateStr, opts) {
         'style="top:' + Math.round((it.start - R0) * PX) + 'px;height:' + h + 'px;' + pdLaneCss(it) + '--c:' + color + ';--fg:' + fg + '" ' +
         'title="' + esc(pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? ' (heure du client : ' + a.client_time.slice(11, 16) + ')' : '') + ' — ' + a.client_name + ' — ' + (cats.length ? cats.map(function (c) { return c.name; }).join(' + ') : (a.service_name || '')) + ' — ' + b.name) + '" ' +
         'onclick="event.stopPropagation();openPosteClientDrawer(\'' + a.id + '\')">' +
-        '<span class="t">' + pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? pdMovedIconHtml(a) : '') + '</span><span class="n">' + esc(a.client_name) + (a.extra_by && !narrow ? '<span class="pd-extra-tag" title="RDV extra (hors horaires) ajouté par ' + esc(a.extra_by) + '">Extra</span>' : '') + '</span>' +
+        '<span class="t">' + pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? pdMovedIconHtml(a) : '') + '</span><span class="n">' + esc(a.client_name) + (a.extra_by ? '<span class="pd-extra-tag" title="RDV extra (hors horaires) ajouté par ' + esc(a.extra_by) + '">Extra</span>' : '') + '</span>' +
         (roomy ? catChipsHtml(cats).replace('cat-chips', h < 80 ? 'cat-chips one' : 'cat-chips') : !narrow ? catDotsHtml(cats) : '') +
         (label && !narrow ? '<span class="l">' + label + '</span>' : '') +
         // RDV forcé : étiquette « ⚠ Forcé » + la partie qui chevauche le RDV suivant hachurée en orange.
@@ -3731,14 +3733,14 @@ function pdWeekHtml(start) {
       var color = barberColor(it.barberId), a = it.a;
       var h = Math.max(14, Math.round(it.dur * PX) - 2);
       var narrow = it.lanes > 1;
-      inner += '<button type="button" class="pd-block pd-wk-block st-' + it.st + (narrow ? ' narrow' : '') + (h >= 40 && !phone ? ' tall' : '') + '" data-id="' + esc(a.id) + '" ' +
+      inner += '<button type="button" class="pd-block pd-wk-block st-' + it.st + (narrow ? ' narrow' : '') + (h >= 40 && !phone ? ' tall' : '') + (a.extra_by ? ' extra' : '') + '" data-id="' + esc(a.id) + '" ' +
         'data-q="' + esc(normText([a.client_name, a.email, a.phone].join(' ')) + ' ' + String(a.phone || '').replace(/\D/g, '')) + '" ' +
         'style="top:' + Math.round((it.start - R0) * PX) + 'px;height:' + h + 'px;' + pdLaneCss(it) + '--c:' + color + ';--fg:' + pdFg(color) + '" ' +
         'title="' + esc(pdHM(it.start) + ' – ' + pdHM(it.end) + ' — ' + a.client_name + ' — ' + (a.service_name || '') + ' — ' + (a.barber_name || '')) + '" ' +
         'onclick="event.stopPropagation();openPosteClientDrawer(\'' + a.id + '\')">' +
         // Telephone : colonnes etroites -> juste l'initiale du client ; ordinateur : heure + nom (le nom passe dessous si la place manque).
         (phone ? (narrow ? '' : '<span class="n">' + esc(String(a.client_name || '?').charAt(0).toUpperCase()) + '</span>')
-          : '<span class="t">' + pdHM(it.start) + '</span><span class="n">' + esc(a.client_name) + '</span>' + (h >= 40 && !narrow ? catDotsHtml(catItemsOf(a)) : '')) + '</button>';
+          : '<span class="t">' + pdHM(it.start) + '</span><span class="n">' + esc(a.client_name) + (a.extra_by && !narrow ? '<span class="pd-extra-tag">Extra</span>' : '') + '</span>' + (h >= 40 && !narrow ? catDotsHtml(catItemsOf(a)) : '')) + '</button>';
     });
     if (rdvIsSalonClosed(d)) inner += '<div class="pd-col-off">Fermé</div>';
     var nowL = d === todayStr && nowMin >= R0 && nowMin <= R1 ? '<div class="pd-now" style="top:' + Math.round((nowMin - R0) * PX) + 'px"></div>' : '';
@@ -3861,6 +3863,7 @@ function pdGlanceAdd(ev, barberId, dateStr, R0, SPAN) {
 /** Créneau du coup d'œil : toucher = la fiche du client (tiroir) tout de suite ; l'heure et le nom en petit, autant que la place le permet. */
 function pdGlanceSegHtml(it, cls, style, color, showTxt) {
   var a = it.a;
+  if (a.extra_by) color = '#8e5cf7';   // RDV extra (hors horaires) : violet, comme dans l'agenda
   return '<span class="pd-g-seg ' + cls + '" role="button" tabindex="0" title="' + esc(pdHM(it.start) + ' – ' + pdHM(it.end) + ' · ' + a.client_name + (a.service_name ? ' · ' + a.service_name : '')) + '" ' +
     'style="' + style + 'background:' + color + ';color:' + pdFg(color) + '" ' +
     'onclick="event.stopPropagation();openPosteClientDrawer(\'' + a.id + '\')" ' +
