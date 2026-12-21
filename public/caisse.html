@@ -973,7 +973,7 @@
   .pay-split-btn:disabled { opacity: .4; cursor: default; }
   /* --- Remise en caisse --- */
   .pay-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-  .pay-row2 .pay-split-btn { margin-top: 0; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; line-height: 1.2; }
+  .pay-row2 .pay-split-btn { margin-top: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; line-height: 1.2; white-space: nowrap; padding: 12px 8px; }
   .pay-discount-btn.on { background: rgba(52,199,89,.16); color: var(--green); }
   .ticket-discount { margin: 6px 0 0; }
   .ticket-discount .td-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(52,199,89,.12); border: 1px solid rgba(52,199,89,.35); }
@@ -1166,6 +1166,8 @@
     /* Bloc de paiement (Espèces/CB, Partager, Vider, Ouvrir la caisse) collé en bas du panneau ticket */
     #panel-caisse .ticket-panel .pay-grid { margin-top: auto; padding-top: 14px; }
     #panel-caisse .ticket-panel .pay-grid button { aspect-ratio: auto; min-height: 0; height: 64px; font-size: 18px; }
+    /* Ticket remonté au niveau du nom du salon (plus de place) : le nom et les bulles laissent la colonne du ticket libre. */
+    #app-screen.ticket-lifted > .topbar, #app-screen.ticket-lifted > .barber-bubbles { padding-right: 358px; }
   }
 </style>
 </head>
@@ -1339,7 +1341,11 @@
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>
             Remise
           </button>
-          <button class="btn btn-soft pay-split-btn" id="pay-partage" onclick="pay('partage')">Partager (espèces + carte)</button>
+          <!-- Partager le paiement (espèces + carte) : icône billet + carte, libellé court. -->
+          <button class="btn btn-soft pay-split-btn" id="pay-partage" onclick="pay('partage')" title="Partager le paiement (espèces + carte)" aria-label="Partager le paiement (espèces + carte)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="13" height="8" rx="1.5"/><circle cx="8.5" cy="9" r="1.6"/><rect x="9" y="11" width="13" height="8" rx="1.5" fill="var(--fill)"/><path d="M9 14.5h13"/></svg>
+            Espèces + CB
+          </button>
         </div>
         <button class="clear-ticket-btn" onclick="clearTicket()">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
@@ -1827,6 +1833,7 @@ var pendingPaymentsInterval = null;
 function showApp() {
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-screen').style.display = 'block';
+  syncTicketLift();
   document.getElementById('caisse-footer').style.display = 'flex';
   document.body.classList.add('has-caisse-footer');
   document.getElementById('my-name').textContent = me.name;
@@ -1934,6 +1941,48 @@ function verifyClotureAccess() {
   document.getElementById('cloture-pin-overlay').classList.add('on');
 }
 
+/**
+ * Onglet Caisse sur ordinateur / tablette en paysage : le panneau « Ticket en cours » remonte au niveau du nom du
+ * salon (comme la maquette) pour gagner de la hauteur. Il s'arrête sous les boutons ronds du haut (réglages,
+ * thème) s'ils sont au-dessus de lui (écran étroit).
+ */
+var ticketLiftRaf = 0, ticketLiftSettle = 0;
+function syncTicketLift(settle) {
+  settle = settle === true;
+  if (ticketLiftRaf) return;
+  ticketLiftRaf = requestAnimationFrame(function () {
+    ticketLiftRaf = 0;
+    var app = document.getElementById('app-screen');
+    var panel = document.querySelector('#panel-caisse .ticket-panel');
+    var topbar = document.querySelector('#app-screen > .topbar');
+    if (!app || !panel || !topbar) return;
+    var pc = document.getElementById('panel-caisse');
+    var on = window.innerWidth >= 861 && app.style.display === 'block' && pc.classList.contains('on') && !pc.classList.contains('locked') && !pc.classList.contains('day-closed');
+    app.classList.toggle('ticket-lifted', on);
+    panel.style.marginTop = '';
+    if (!on) return;
+    var pr = panel.getBoundingClientRect();
+    var limit = topbar.getBoundingClientRect().top;
+    document.querySelectorAll('.conn-btn, .theme-btn').forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      if (r.width && r.left < pr.right && r.right > pr.left) limit = Math.max(limit, r.bottom + 12);
+    });
+    var lift = Math.max(0, Math.round(pr.top - limit));
+    if (lift) panel.style.marginTop = (-lift) + 'px';
+    // Une animation au-dessus (bulle choisie, badge RDV…) peut encore bouger d'un ou deux pixels : un recalage juste après.
+    if (!settle) { clearTimeout(ticketLiftSettle); ticketLiftSettle = setTimeout(function () { syncTicketLift(true); }, 450); }
+  });
+}
+window.addEventListener('resize', syncTicketLift);
+// Le nom, le badge RDV ou les bulles changent de hauteur (chargement, retour à la ligne) : on recale le ticket.
+if (window.ResizeObserver) {
+  var ticketLiftObserver = new ResizeObserver(function () { syncTicketLift(); });
+  var observeTicketLift = function () {
+    ['#app-screen > .topbar', '#barber-bubbles', '#panel-caisse .caisse-grid-col'].forEach(function (sel) { var el = document.querySelector(sel); if (el) ticketLiftObserver.observe(el); });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observeTicketLift); else observeTicketLift();
+}
+
 function doSwitchCaisseTab(tab) {
   if (tab !== 'cloture') { clotureVerifiedBarber = null; renderBarberBubbles(); }
   CAISSE_TABS.forEach(function (t) {
@@ -1942,6 +1991,7 @@ function doSwitchCaisseTab(tab) {
   });
   updateConnBtnVisibility();
   updateTabLockState();
+  syncTicketLift();
   if (tab === 'timer') startTimerAutoRefresh(); else stopTimerAutoRefresh();
   if (tab === 'cloture') loadClotureTab();
   if (tab === 'caisse') { refreshCaisseLockState(); focusScanCatcher(); if (Date.now() - catalogLoadedAt > 15000) loadCatalog(); }
@@ -1992,6 +2042,7 @@ function updateNavTimerLabel() {
 }
 function renderBarberBubbles() {
   updateNavTimerLabel();
+  syncTicketLift();   // la hauteur des bulles change la place du ticket remonté
   var box = document.getElementById('barber-bubbles');
   var list = clotureVerifiedBarber
     ? allBarbers.filter(function (b) { return b.id === clotureVerifiedBarber.id; })
@@ -2123,6 +2174,7 @@ function refreshCaisseLockState() {
       } else {
         panel.classList.remove('day-closed');
       }
+      syncTicketLift();
     })
     .catch(function () {});
 }
@@ -2132,6 +2184,7 @@ function updateTabLockState() {
   var locked = !activeBarberId;
   document.getElementById('panel-timer').classList.toggle('locked', locked);
   document.getElementById('panel-caisse').classList.toggle('locked', locked);
+  syncTicketLift();
 }
 
 /* ---------- Onglet Timer (repris de "Mon poste", scopé au coiffeur actif) ---------- */

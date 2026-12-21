@@ -21,7 +21,7 @@ ctx.addSaleToMethods(bm, { payment_method: 'cb', cash_cents: null, total_price_c
 check('cloture : part especes -> tiroir, reste -> CB', bm.especes === 1500 && bm.cb === 1500 && !bm.partage, JSON.stringify(bm));
 
 console.log('\n[B] Interface caisse');
-check('bouton "Partager" present et verrouille pendant un paiement', /id="pay-partage"/.test(caisse) && /pay-partage'\)\.disabled = locked/.test(caisse) && /Partager \(espèces \+ carte\)/.test(caisse));
+check('bouton "Partager" present et verrouille pendant un paiement', /id="pay-partage"/.test(caisse) && /pay-partage'\)\.disabled = locked/.test(caisse) && /Partager le paiement \(espèces \+ carte\)/.test(caisse) && /Espèces \+ CB/.test(caisse));
 check('pay("partage") demande d\'abord la part en especes', /method === 'partage' && cashCents === undefined\) \{ askSplitCash\(\)/.test(caisse));
 check('montant refuse si <= 0 ou >= total', /cash <= 0 \|\| cash >= total/.test(caisse));
 check('tiroir ouvert tout de suite, puis TPE pour la part carte seulement', /method === 'partage'\) \{\s*openCashDrawerOnCash\(\);\s*startTpePayment\(saleCtx\)/.test(caisse) && /amount_cents: saleCtx\.chargeCents != null/.test(caisse) && /chargeCents: method === 'partage' \? total - cashCents/.test(caisse));
