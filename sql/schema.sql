@@ -1630,3 +1630,9 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'sales' AND index_name = 'idx_sales_salon_discount');
 SET @sql := IF(@idx = 0, 'CREATE INDEX idx_sales_salon_discount ON sales(salon_id, discount_cents)', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- RDV « extra » : ajouté par l'équipe en dehors des horaires du coiffeur (avant l'ouverture, pendant la pause, après
+-- la fermeture). Jamais proposé en ligne. Par qui et quand (UTC).
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'appointments' AND column_name = 'extra_by');
+SET @sql := IF(@c = 0, 'ALTER TABLE appointments ADD COLUMN extra_by VARCHAR(120) NULL, ADD COLUMN extra_at DATETIME NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

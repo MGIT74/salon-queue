@@ -1025,6 +1025,7 @@ function apptInfoRowsHtml(a) {
     ? ' + ' + p.extras.map(function (x) { return x.name; }).join(' + ') : '';
   return '<div class="detail-row"><span class="detail-label">Quand</span><span class="detail-value" style="text-transform:capitalize">' + esc(apptWhenLabel(a)) + '</span></div>' +
     (typeof forcedInfoHtml === 'function' ? forcedInfoHtml(a) : '') +
+    (typeof extraInfoHtml === 'function' ? extraInfoHtml(a) : '') +
     // Décalé de 5 min depuis l'agenda du poste (client non prévenu) : son heure à lui reste visible.
     (a.client_time ? '<div class="detail-row"><span class="detail-label">⇅ Heure du client</span><span class="detail-value">' + esc(a.client_time.slice(11, 16)) +
       ' <span style="color:var(--grey);font-weight:400">· décalé à ' + esc(String(a.scheduled_at || '').slice(11, 16)) + ', client non prévenu</span></span></div>' : '') +
@@ -2453,8 +2454,9 @@ function staffForceInit(o) {
   if (!w) return { reset: function () {}, hide: function () {} };
   var link = w.querySelector('.force-link'), panel = w.querySelector('.force-panel'), tin = w.querySelector('.force-time'),
     res = w.querySelector('.force-res'), ack = w.querySelector('.force-ack'), box = ack.querySelector('input'), go = w.querySelector('.force-go');
-  var seq = 0, cur = null;
-  function clearResult() { res.innerHTML = ''; ack.style.display = 'none'; box.checked = false; go.style.display = 'none'; go.disabled = true; cur = null; }
+  var seq = 0, cur = null, curExtra = null;
+  var ackText = ack.childNodes[ack.childNodes.length - 1];
+  function clearResult() { res.innerHTML = ''; ack.style.display = 'none'; box.checked = false; go.style.display = 'none'; go.disabled = true; cur = null; curExtra = null; go.classList.remove('force-go-extra'); }
   function check() {
     clearResult();
     var t = tin.value;
@@ -2469,6 +2471,16 @@ function staffForceInit(o) {
         if (my !== seq) return;
         if (!r.ok) { res.innerHTML = '<div class="force-err">' + esc(r.error) + '</div>'; return; }
         var ov = r.overlaps || [];
+        if (r.extra) {
+          // RDV extra : en dehors des horaires du coiffeur (avant l'ouverture, pause, après la fermeture).
+          res.innerHTML = '<div class="force-extra-box"><b class="force-wt">RDV extra · ' + esc(r.extra.label) + '</b>' + t + ' – ' + esc(r.end) +
+            ' : en dehors des horaires. Jamais proposé en ligne, seule l\'équipe peut l\'ajouter.' +
+            (ov.length ? '<br><b>Attention :</b> il chevauche ' + ov.map(function (x) { return 'le RDV de <b>' + esc(x.client_name) + ' (' + esc(x.time) + ')</b> de <b>' + x.minutes + ' min</b>'; }).join(', ') + '.' : '') + '</div>';
+          ackText.nodeValue = ' Je confirme ce RDV en dehors des horaires (' + t + ' – ' + r.end + ')';
+          ack.style.display = ''; go.style.display = ''; go.classList.add('force-go-extra'); go.textContent = 'Ajouter le RDV extra à ' + t; cur = t; curExtra = r.extra;
+          return;
+        }
+        ackText.nodeValue = ' Je prends la responsabilité de ce débordement';
         res.innerHTML = '<div class="force-warn"><b class="force-wt">⚠ Attention : RDV forcé</b>' + t + ' – ' + esc(r.end) +
           (ov.length ? ' <b>déborde</b> sur ' + ov.map(function (x) { return (x.kind === 'pause' ? '<b>la pause (' + esc(x.time) + ')</b>' : 'le RDV de <b>' + esc(x.client_name) + ' (' + esc(x.time) + ')</b>') + ' de <b>' + x.minutes + ' min</b>'; }).join(', ') +
             '.<br>Le coiffeur devra rattraper le retard. Les clients ne sont pas prévenus du chevauchement.'
@@ -2483,9 +2495,9 @@ function staffForceInit(o) {
   //  - heure libre et assez longue -> elle est simplement sélectionnée (pas besoin de forcer) ;
   //  - heure déjà occupée par un RDV, hors horaires, pause... -> rien à forcer ;
   //  - « + Ajouter un RDV » sans heure touchée -> pas de « Forcer ».
-  var forceAt = '', freeSeq = 0;
+  var forceAt = '', forceExtra = false, freeSeq = 0;
   function loadFree() {
-    forceAt = ''; w.style.display = 'none';
+    forceAt = ''; forceExtra = false; w.style.display = 'none'; w.classList.remove('force-wrap-extra');
     var dt = (o.defaultTime && o.defaultTime()) || '', p = o.params();
     if (!dt || !p.barber_id) return;
     var my = ++freeSeq;
@@ -2497,6 +2509,8 @@ function staffForceInit(o) {
           '&service_id=' + encodeURIComponent(p.service_id || '') + '&extras=' + (p.extras || []).join(','), { actingAs: p.barber_id })
           .then(function (c) {
             if (my !== freeSeq || !c || !c.ok) return;
+            // Heure touchée en dehors des horaires (zone « + Extra », pause) : « RDV extra », panneau ouvert d'office.
+            if (c.extra) { forceAt = dt; forceExtra = true; paintLink(); w.style.display = ''; if (panel.style.display === 'none') link.onclick(); return; }
             var ov = c.overlaps || [];
             // Espace libre trop court : ça déborde sur un RDV qui commence APRÈS l'heure touchée (aucun RDV en cours à cette heure).
             if (!ov.length || ov.some(function (x) { return x.time <= dt; })) return;
@@ -2507,7 +2521,8 @@ function staffForceInit(o) {
   }
   function paintLink() {
     var dt = forceAt;   // seulement l'heure touchée dans un espace libre trop court (voir loadFree)
-    link.innerHTML = dt ? '⚠ Forcer le RDV à <span class="force-tm">' + esc(dt) + '</span><span class="force-chev" aria-hidden="true">›</span>' : '⚠ Forcer un RDV à une autre heure…';
+    w.classList.toggle('force-wrap-extra', !!(dt && forceExtra));
+    link.innerHTML = dt ? (forceExtra ? '+ RDV extra à ' : '⚠ Forcer le RDV à ') + '<span class="force-tm">' + esc(dt) + '</span><span class="force-chev" aria-hidden="true">›</span>' : '⚠ Forcer un RDV à une autre heure…';
     return dt;
   }
   link.onclick = function () {
@@ -2524,11 +2539,18 @@ function staffForceInit(o) {
   other.onclick = function () { other.style.display = 'none'; row.style.display = ''; try { tin.focus(); } catch (e) {} };
   tin.onchange = check;
   box.onchange = function () { go.disabled = !box.checked; };
-  go.onclick = function () { if (cur && box.checked) o.onForce(cur); };
+  go.onclick = function () { if (cur && box.checked) o.onForce(cur, curExtra); };
   return {
     reset: function () { w.style.display = ''; panel.style.display = 'none'; tin.value = ''; row.style.display = ''; other.style.display = 'none'; clearResult(); loadFree(); },
     hide: function () { freeSeq++; w.style.display = 'none'; }
   };
+}
+// Ligne du tiroir d'un RDV extra (hors horaires, ajouté par l'équipe).
+function extraInfoHtml(a) {
+  if (!a || !a.extra_by) return '';
+  var d = a.extra_at ? new Date(a.extra_at) : null;
+  var when = d && !isNaN(d) ? ' le ' + d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+  return '<div class="forced-info extra-info"><span class="fi-ic" aria-hidden="true">+</span><div><b>RDV extra ajouté par ' + esc(a.extra_by) + '</b>' + when + '<br>En dehors des horaires du coiffeur : jamais proposé en ligne.</div></div>';
 }
 // Ligne du tiroir d'un RDV forcé (admin, poste, caisse).
 function forcedInfoHtml(a) {

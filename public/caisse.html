@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=62">
+<link rel="stylesheet" href="/app.css?v=63">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -642,6 +642,13 @@
   .pd-block.nudged { box-shadow: 0 0 0 2px var(--fill), 0 0 0 4px #30d158; z-index: 3; }
   .pd-block .pd-moved { font-style: normal; display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 99px; background: #fff; color: #111; font-size: 10px; font-weight: 800; line-height: 1.45; vertical-align: 1px; }
   .pd-block.forced { box-shadow: inset 0 0 0 2.5px #ff9f0a; }
+  /* RDV extra (hors horaires, ajouté par l'équipe) : violet + étiquette « Extra » ; zones « + Extra » hachurées. */
+  .pd-block.extra { background: #8e5cf7; color: #fff; }
+  .pd-extra-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: #fff; color: #5b2fc4; font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; line-height: 1.5; vertical-align: 1px; }
+  .pd-extra-zone { position: absolute; left: 0; right: 0; box-sizing: border-box; border-radius: 8px; border: 1px dashed rgba(127,127,127,.35); background: repeating-linear-gradient(135deg, rgba(127,127,127,.09) 0 6px, transparent 6px 13px); display: flex; align-items: center; justify-content: center; padding: 3px; }
+  .pd-extra-btn { pointer-events: auto; border: 1.5px dashed #8e5cf7; background: rgba(142,92,247,.12); color: #8e5cf7; font: inherit; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .pd-extra-btn:hover { background: rgba(142,92,247,.22); }
+  .pd-break .pd-extra-btn { margin-left: auto; border-style: solid; font-size: 11px; padding: 2px 8px; }
   .pd-forced-tag { position: absolute; right: 6px; bottom: 4px; z-index: 3; background: #ff9f0a; color: #111; border-radius: 99px; padding: 1px 7px; font-size: 10.5px; font-weight: 800; line-height: 1.4; }
   .pd-forced-ov { position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(255,159,10,.75) 0 5px, transparent 5px 11px); }
   .pd-block.forced > .t, .pd-block.forced > .n, .pd-block.forced > .cat-chips, .pd-block.forced > .cat-dots { position: relative; z-index: 2; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
@@ -1554,7 +1561,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=76"></script>
+<script src="/app.js?v=77"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/autorefresh.js?v=3"></script>
@@ -3268,8 +3275,11 @@ function posteDayHtml(dateStr, opts) {
     var bd = pdBarberDay(rowB, dateStr);
     var inner = '';
     if (bd && !offWhy) bd.breaks.forEach(function (bk) {
-      inner += '<div class="pd-break" style="top:' + Math.round((bk[0] - R0) * PX) + 'px;height:' + Math.max(14, Math.round((bk[1] - bk[0]) * PX) - 3) + 'px">Pause</div>';
+      var bh = Math.max(14, Math.round((bk[1] - bk[0]) * PX) - 3);
+      inner += '<div class="pd-break" style="top:' + Math.round((bk[0] - R0) * PX) + 'px;height:' + bh + 'px">Pause' +
+        (bh >= 24 && pdCanExtra(b, isMe) && !isPastDay(dateStr) && !rdvIsSalonClosed(dateStr) ? '<button type="button" class="pd-extra-btn" onclick="event.stopPropagation();pdExtraAdd(\'' + dateStr + '\',\'' + b.id + '\',\'' + pdHM(bk[0]) + '\')" title="RDV extra pendant la pause">+ Extra' + (bh >= 40 ? ' pendant la pause' : '') + '</button>' : '') + '</div>';
     });
+    if (!offWhy && !walkDay) inner += pdExtraZonesHtml(b, bd, dateStr, R0, R1, PX, isMe);
     (isMe ? free : freeSpansOf(b.id)).forEach(function (f) {
       var h = Math.max(12, Math.round((f[1] - f[0]) * PX) - 3);
       inner += '<button type="button" class="pd-free' + (h >= 44 ? ' tall' : '') + (h < 20 ? ' tiny' : '') + '" style="top:' + Math.round((f[0] - R0) * PX) + 'px;height:' + h + 'px" onclick="event.stopPropagation();pdColAdd(event, \'' + dateStr + '\',\'' + b.id + '\')" title="Ajouter un RDV pour ' + esc(b.name) + '">Libre · ' + pdDur(f[1] - f[0]) + '<b>+ Ajouter</b></button>';
@@ -3283,13 +3293,13 @@ function posteDayHtml(dateStr, opts) {
       var cats = catItemsOf(a), roomy = h >= 46 && !narrow;
       var room = nudgeRoom(it), canNudge = room[0] || room[1];
       inner += '<button type="button" class="pd-block st-' + it.st + (isNext ? ' is-next' : '') + (narrow ? ' narrow' : '') + (h >= 46 ? ' tall' : '') +
-        (canNudge ? ' can-nudge' : '') + (pdNudgeFlash === a.id ? ' nudged' : '') + (a.forced_by ? ' forced' : '') + '" data-id="' + esc(a.id) + '" ' +
+        (canNudge ? ' can-nudge' : '') + (pdNudgeFlash === a.id ? ' nudged' : '') + (a.forced_by ? ' forced' : '') + (a.extra_by ? ' extra' : '') + '" data-id="' + esc(a.id) + '" ' +
         (canNudge ? 'data-up="' + (room[0] ? 1 : 0) + '" data-down="' + (room[1] ? 1 : 0) + '" data-start="' + it.start + '" ' : '') +
         'data-q="' + esc(normText([a.client_name, a.email, a.phone].join(' ')) + ' ' + String(a.phone || '').replace(/\D/g, '')) + '" ' +
         'style="top:' + Math.round((it.start - R0) * PX) + 'px;height:' + h + 'px;' + pdLaneCss(it) + '--c:' + color + ';--fg:' + fg + '" ' +
         'title="' + esc(pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? ' (heure du client : ' + a.client_time.slice(11, 16) + ')' : '') + ' — ' + a.client_name + ' — ' + (cats.length ? cats.map(function (c) { return c.name; }).join(' + ') : (a.service_name || '')) + ' — ' + b.name) + '" ' +
         'onclick="event.stopPropagation();openPosteClientDrawer(\'' + a.id + '\')">' +
-        '<span class="t">' + pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? pdMovedIconHtml(a) : '') + '</span><span class="n">' + esc(a.client_name) + '</span>' +
+        '<span class="t">' + pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? pdMovedIconHtml(a) : '') + '</span><span class="n">' + esc(a.client_name) + (a.extra_by && !narrow ? '<span class="pd-extra-tag" title="RDV extra (hors horaires) ajouté par ' + esc(a.extra_by) + '">Extra</span>' : '') + '</span>' +
         (roomy ? catChipsHtml(cats).replace('cat-chips', h < 80 ? 'cat-chips one' : 'cat-chips') : !narrow ? catDotsHtml(cats) : '') +
         (label && !narrow ? '<span class="l">' + label + '</span>' : '') +
         // RDV forcé : étiquette « ⚠ Forcé » + la partie qui chevauche le RDV suivant hachurée en orange.
@@ -3612,7 +3622,9 @@ function pdRangeFor(dates, items) {
   var lo = [], hi = [];
   dates.forEach(function (d) {
     var sd = salonScheduleByWeekday && salonScheduleByWeekday[new Date(d + 'T00:00:00').getDay()];
-    if (sd) { lo.push(sd.startMin); hi.push(sd.endMin); }
+    // Vue Jour : 30 min de plus avant l'ouverture et après la fermeture, pour les RDV extra (zones « + Extra »).
+    var mg = dates.length === 1 ? PD_EXTRA_MARGIN : 0;
+    if (sd) { lo.push(Math.max(6 * 60, sd.startMin - mg)); hi.push(Math.min(24 * 60, sd.endMin + mg)); }
   });
   items.forEach(function (it) { lo.push(it.start); hi.push(it.end); });
   if (!lo.length) { lo.push(9 * 60); hi.push(19 * 60); }
@@ -3621,6 +3633,29 @@ function pdRangeFor(dates, items) {
   return [r0, r1];
 }
 var PD_WD = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+var PD_EXTRA_MARGIN = 30;
+/** RDV extra (hors horaires) : l'admin pour tout le monde, un coiffeur seulement dans sa colonne. */
+function pdCanExtra(b, isMe) { if (typeof pdMe === 'function' && !pdMe()) return true; return !!isMe; }
+/** « + Extra … » : ouvre « Ajouter un RDV » à cette heure ; le créneau hors horaires se valide en « RDV extra ». */
+function pdExtraAdd(dateStr, barberId, hm) { pdPrefTime = hm; openPosteAddAppointment(dateStr, barberId); pdPrefTime = null; }
+/** Zones hachurées avant l'ouverture / après la fermeture du coiffeur, et bouton « + Extra pendant la pause ». */
+function pdExtraZonesHtml(b, bd, dateStr, R0, R1, PX, isMe) {
+  if (!bd || isPastDay(dateStr) || rdvIsSalonClosed(dateStr)) return '';
+  var can = pdCanExtra(b, isMe), out = '';
+  var btn = function (label, hm) {
+    return can ? '<button type="button" class="pd-extra-btn" onclick="event.stopPropagation();pdExtraAdd(\'' + dateStr + '\',\'' + b.id + '\',\'' + hm + '\')" title="RDV extra (hors horaires) pour ' + esc(b.name) + '">+ Extra ' + label + '</button>' : '';
+  };
+  var hmS = function (m) { return pdHM(m).replace(/^0/, ''); };
+  if (bd.start > R0) {
+    var h0 = Math.round((bd.start - R0) * PX);
+    out += '<div class="pd-extra-zone" style="top:0;height:' + Math.max(0, h0 - 2) + 'px">' + (h0 >= 26 ? btn('avant ' + hmS(bd.start), pdHM(Math.max(R0, bd.start - PD_EXTRA_MARGIN))) : '') + '</div>';
+  }
+  if (bd.end < R1) {
+    var t1 = Math.round((bd.end - R0) * PX), h1 = Math.round((R1 - bd.end) * PX);
+    out += '<div class="pd-extra-zone" style="top:' + (t1 + 2) + 'px;height:' + Math.max(0, h1 - 2) + 'px">' + (h1 >= 26 ? btn('après ' + hmS(bd.end), pdHM(bd.end)) : '') + '</div>';
+  }
+  return out;
+}
 
 /** Vue Semaine : recherche, coup d'œil des 7 jours, agenda en 7 colonnes (heures de haut en bas). */
 function pdWeekHtml(start) {
@@ -4667,7 +4702,7 @@ function openCaisseAddAppointment(dateStr, barberId, prefTime) {
   var paForce = staffForceInit({ overlay: overlay, prefix: 'pa', api: barberApi,
     params: function () { return { barber_id: barberId, date: dateStr, service_id: state.serviceId, extras: state.extraIds }; },
     defaultTime: function () { return prefTime || ''; },   // heure touchée dans l'agenda (Forcer le RDV à HH:MM)
-    onForce: function (t) { state.time = t; state.force = true; overlay.querySelectorAll('#pa-slots .aa-slot').forEach(function (c) { c.classList.remove('sel'); }); paGoStep('products'); } });
+    onForce: function (t, ex) { state.time = t; state.force = true; state.extra = !!ex; overlay.querySelectorAll('#pa-slots .aa-slot').forEach(function (c) { c.classList.remove('sel'); }); paGoStep('products'); } });
 
   window.paGoStep = function (step, mode) {
     STEPS.forEach(function (s) { overlay.querySelector('#pa-step-' + s).style.display = s === step ? 'flex' : 'none'; });
@@ -4684,7 +4719,7 @@ function openCaisseAddAppointment(dateStr, barberId, prefTime) {
       if (group) return;
       var s = svcOffer.find(function (x) { return x.id === state.serviceId; });
       var exN = extOffer.filter(function (x) { return state.extraIds.indexOf(String(x.id)) !== -1; }).map(function (x) { return x.name; });
-      overlay.querySelector('#pa-contact-summary').textContent = (state.force ? '⚠ RDV forcé — ' : '') + when + ' à ' + state.time + ' — ' + (s ? s.name : svcLabel('', exN));
+      overlay.querySelector('#pa-contact-summary').textContent = (state.extra ? 'RDV extra — ' : state.force ? '⚠ RDV forcé — ' : '') + when + ' à ' + state.time + ' — ' + (s ? s.name : svcLabel('', exN));
     }
   };
 
@@ -4793,7 +4828,7 @@ function openCaisseAddAppointment(dateStr, barberId, prefTime) {
     var toggleEl = overlay.querySelector('#pa-half-toggle');
     toggleEl.style.display = 'none';
     paRenderDtBarbers();
-    state.force = false; paForce.reset();
+    state.force = false; state.extra = false; paForce.reset();
     if (barber && barberOffOn(barber, dateStr)) { paForce.hide(); slotsEl.innerHTML = barberOffSlotsHtml(barber, dateStr, false); return; }
     slotsEl.innerHTML = '<span class="hint" style="margin:0">Chargement…</span>';
     barberApi('/api/appointments/availability?date=' + dateStr + '&service_id=' + state.serviceId + '&barber_id=' + barberId + '&extras=' + state.extraIds.join(',') + (paAllHours ? '&all=1' : ''), { actingAs: barberId })
@@ -4839,7 +4874,7 @@ function openCaisseAddAppointment(dateStr, barberId, prefTime) {
   }
 
   window.paSelectSlot = function (el) {
-    state.time = el.dataset.time; state.force = false;
+    state.time = el.dataset.time; state.force = false; state.extra = false;
     overlay.querySelectorAll('#pa-slots .aa-slot').forEach(function (c) { c.classList.remove('sel'); });
     el.classList.add('sel');
     paGoStep('products');
@@ -4868,7 +4903,7 @@ function openCaisseAddAppointment(dateStr, barberId, prefTime) {
       }
     }).then(function () {
       _closeModal(overlay);
-      toast(state.force ? '⚠ RDV forcé ajouté' : 'RDV ajouté');
+      toast(state.extra ? 'RDV extra ajouté' : state.force ? '⚠ RDV forcé ajouté' : 'RDV ajouté');
       Object.keys(calMonthCache).forEach(function (k) { delete calMonthCache[k]; });
       loadAgendaPeriod();
     }).catch(function (e) { errEl.textContent = e.message; errEl.style.display = 'block'; });
