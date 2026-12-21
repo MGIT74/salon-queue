@@ -2453,6 +2453,13 @@
           <div class="switch" id="caisse-close-switch" onclick="this.classList.toggle('on')" title="Activer / désactiver"></div>
         </div>
       </div>
+        <div class="caisse-hour-row">
+          <div class="caisse-hour-text">
+            <div class="caisse-hour-title">Remise sans mot de passe admin</div>
+            <div class="hint" style="margin:2px 0 0">Jusqu'à ce pourcentage du ticket, un coiffeur peut faire une remise seul (avec un motif). Au-delà, la caisse demande le mot de passe admin.</div>
+          </div>
+          <div class="fld" style="margin:0;display:flex;align-items:center;gap:6px"><input id="caisse-discount-max" type="number" min="0" max="100" step="1" value="20" style="width:80px"><span>%</span></div>
+        </div>
       <button class="btn btn-primary" onclick="saveCaisseInactivity()">Enregistrer</button>
       </div>
     </div>
@@ -3340,7 +3347,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=75"></script>
+<script src="/app.js?v=76"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/daterange.js?v=4"></script>
@@ -4624,7 +4631,8 @@ function openClientDrawer(id, source, directData) {
     (c.email ? '<div class="detail-row"><span class="detail-label">Email</span><span class="detail-value">' + esc(c.email) + '</span></div>' : '') +
     (c.phone ? '<div class="detail-row"><span class="detail-label">Téléphone</span><span class="detail-value">' + esc(c.phone) + '</span></div>' : '') +
     (!c.email && !c.phone ? '<div class="hint" style="margin:0">Aucune coordonnée renseignée</div>' : '') +
-    (c.client_note ? '<div class="detail-row" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="detail-label">📝 Note du client (RDV)</span><span class="detail-value" style="font-weight:400">' + esc(c.client_note) + '</span></div>' : '');
+    (c.client_note ? '<div class="detail-row" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="detail-label">📝 Note du client (RDV)</span><span class="detail-value" style="font-weight:400">' + esc(c.client_note) + '</span></div>' : '') +
+    discountRowsHtml(c.discount);   // remise accordée en caisse sur ce passage
 
   document.getElementById('drawer-visits').innerHTML = '<div class="empty">Chargement…</div>';
   document.getElementById('drawer-visit-count').textContent = '';
@@ -4697,7 +4705,7 @@ function renderDrawerMarketing(r) {
 
 function renderDrawerVisits(items) {
   document.getElementById('drawer-visit-count').textContent =
-    items.length + (items.length > 1 ? ' passages au total' : ' passage au total');
+    items.length + (items.length > 1 ? ' passages au total' : ' passage au total') + visitsDiscountSummary(items);
 
   var shown = items.slice(0, 4);
   document.getElementById('drawer-visits').innerHTML = items.length === 0
@@ -4709,9 +4717,9 @@ function renderDrawerVisits(items) {
         return '<div class="visit-row">' +
           '<div class="visit-date">' + sourceBadge(v, true) + when + '</div>' +
           '<div class="visit-meta">' + esc(v.service_name || 'Prestation') +
-          (v.total_price_cents ? ' · ' + eur(v.total_price_cents) : '') +
+          visitPriceHtml(v) +
           ' · <span style="color:' + ((passageCancelLabel(v) || {}).color || STATUS_COLOR[v.status] || 'var(--grey)') + '">' + esc((passageCancelLabel(v) || {}).label || STATUS_LABEL[v.status] || v.status) + '</span>' +
-          durationBadge(v.start_at, v.end_at) + '</div>' +
+          durationBadge(v.start_at, v.end_at) + discountBadgeHtml(v.discount) + '</div>' +
         '</div>';
       }).join('');
 }
@@ -6128,7 +6136,7 @@ function bpHistRender(id) {
       var sh = bpSaleShare(s, id); sum += sh.cents;
       var who = []; (s.items || []).forEach(function (it) { if (it.person_name && who.indexOf(it.person_name) === -1) who.push(it.person_name); });
       var other = s.barber_id && s.barber_id !== id ? (barbers.find(function (b) { return b.id === s.barber_id; }) || {}).name : '';
-      var badge = s.advance ? '<span class="bp-badge green">✓ Payé d\'avance</span>' : s.balance ? '<span class="bp-badge blue">Reste à payer réglé</span>' : '';
+      var badge = (s.advance ? '<span class="bp-badge green">✓ Payé d\'avance</span>' : s.balance ? '<span class="bp-badge blue">Reste à payer réglé</span>' : '') + saleDiscountBadgeHtml(s);
       var what = sh.items.map(function (it) { return (Number(it.quantity) > 1 ? it.quantity + ' × ' : '') + it.item_name; }).join(' + ');
       return '<div class="bp-hist-it"><span class="bp-hist-tm">' + (many2 ? '<small>' + multiDay(s.created_at) + '</small>' : '') + hm(s.created_at) + '</span>' +
         '<div class="bp-hist-mid"><b>' + esc(who.join(', ') || s.client_name || 'Vente') + badge + '</b><small>' + esc(what) + ' · ' + esc(BP_PAY_LABEL[s.payment_method] || s.payment_method || '') +
@@ -10036,7 +10044,7 @@ function renderSalesDetailPage() {
       var itemsList = s.items.map(function (it) { return it.quantity + ' × ' + it.item_name; }).join(', ');
       var methodLabel2 = { especes: 'Espèces', cb: 'CB', autre: 'Autre', partage: 'Partagé' }[s.payment_method] || s.payment_method;
       return '<div class="item"><div class="item-main">' +
-        '<div class="item-name">' + esc(s.barber_name || 'Non assigné') + ' — ' + eur(s.total_price_cents) + '</div>' +
+        '<div class="item-name">' + esc(s.barber_name || 'Non assigné') + ' — ' + eur(s.total_price_cents) + saleDiscountBadgeHtml(s) + '</div>' +
         '<div class="item-meta">' + esc(itemsList) + '</div>' +
         '<div class="item-meta">' + when + ' · ' + methodLabel2 + '</div>' +
         '</div></div>';
@@ -10150,6 +10158,7 @@ function printZTicket(id) {
       '<div class="zsection-label">Détail par mode de paiement</div>' +
       (breakdownHtml || '<div class="zline"><span>Aucun détail</span></div>') +
       '<div class="zline total"><span>Total (' + r.sales_count + ' vente' + (r.sales_count > 1 ? 's' : '') + ')</span><span>' + eur(r.total_cents) + '</span></div>' +
+      zDiscountHtml(r) +
       (byBarberHtml ? '<div class="zsection-label">Détail par coiffeur</div>' + byBarberHtml : '') +
       (byItemHtml ? '<div class="zsection-label">Détail par prestation / produit</div>' + byItemHtml : '') +
       (byVatHtml ? '<div class="zsection-label">Détail TVA</div>' + byVatHtml + '<div class="zline total"><span>Total TVA</span><span>' + eur(totalVatCents) + '</span></div>' : '') +
@@ -10221,6 +10230,7 @@ function loadCaisseTab() {
     document.getElementById('caisse-close-hour').value = r.settings.caisse_close_hour || '20:00';
     document.getElementById('caisse-open-switch').classList.toggle('on', String(r.settings.caisse_open_enabled) === '1');
     document.getElementById('caisse-close-switch').classList.toggle('on', String(r.settings.caisse_close_enabled) === '1');
+    document.getElementById('caisse-discount-max').value = r.settings.discount_admin_pct === undefined || r.settings.discount_admin_pct === '' ? 20 : r.settings.discount_admin_pct;
     document.getElementById('set-tpe-print-mode').value = r.settings.tpe_print_mode === 'text' ? 'text' : 'escpos';
     if (window.__bridgeStatusInterval) clearInterval(window.__bridgeStatusInterval);
     pollBridgeStatus();
@@ -10279,6 +10289,9 @@ function saveCaisseInactivity() {
     caisse_close_enabled: document.getElementById('caisse-close-switch').classList.contains('on') ? '1' : '0',
     caisse_close_hour: document.getElementById('caisse-close-hour').value || '20:00'
   };
+  var dmax = Number(document.getElementById('caisse-discount-max').value);
+  if (!Number.isInteger(dmax) || dmax < 0 || dmax > 100) { toast('Remise sans mot de passe : un nombre entre 0 et 100', true); return; }
+  body.discount_admin_pct = String(dmax);
   api('/api/settings', { method: 'PUT', body: body })
     .then(function () { toast('Réglages enregistrés'); loadCaisseTab(); })
     .catch(function (e) { toast(e.message, true); });
@@ -10560,7 +10573,7 @@ function renderClients() {
           '<div class="f"><b>' + when + '</b></div>',
           '<div class="f"><b>' + esc(c.email || '—') + '</b></div>',
           '<div class="f"><b>' + esc(c.phone || '—') + '</b></div>',
-          '<div class="f">' + (c.total_price_cents ? '<b>' + eur(c.total_price_cents) + '</b>' : '') + '</div>',
+          '<div class="f">' + (c.discount ? '<b>' + discountPriceHtml(c.discount) + '</b>' + discountBadgeHtml(c.discount) : (c.total_price_cents ? '<b>' + eur(c.total_price_cents) + '</b>' : '')) + '</div>',
           '<div class="f">' + (dur ? '<b>' + dur + '</b>' : '') + '</div>'
         ].join('');
 

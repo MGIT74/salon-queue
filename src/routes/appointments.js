@@ -21,6 +21,7 @@ const groupBooking = require('../lib/groupBooking');
 const { loadCatalog, offerFor, resolveOffer } = require('../lib/barberOffer');
 const { serviceLabel, serviceNameSql } = require('../lib/extrasOnly');
 const { saleForPassage } = require('../lib/salePassage');
+const { discountsByQueueId } = require('../lib/saleDiscounts');
 const { contactError, isValidEmail, isValidPhone } = require('../lib/contact');
 
 const router = express.Router();
@@ -489,13 +490,13 @@ router.get('/availability-days', wrap(async (req, res) => {
  *  - total = prestation + supplements + produits ; charged_cents = montant de la ligne de file (prestation + supplements).
  * Meme regle que barberOffer / queueMath : c'est ce qui est encaisse.
  */
-async function apptPricing(rows) {
+async function apptPricing(rows, salonId) {
   const out = {};
   const ids = rows.map((r) => r.id).filter(Boolean);
   if (!ids.length) return out;
   const [svc] = await pool.query(
     `SELECT a.id, s.price_cents AS cat_price, s.duration_min AS cat_duration, bsp.price_cents AS b_price, bsp.duration_min AS b_duration,
-            s.system_kind, q.total_price_cents AS charged_cents
+            s.system_kind, q.total_price_cents AS charged_cents, a.promoted_queue_id
      FROM appointments a
      LEFT JOIN services s ON s.id = a.service_id
      LEFT JOIN barber_service_prices bsp ON bsp.barber_id = a.barber_id AND bsp.service_id = a.service_id
@@ -537,6 +538,11 @@ async function apptPricing(rows) {
       charged_cents: num(r.charged_cents),
     };
   });
+  // Remise accordée en caisse sur le passage de ce RDV : lignes « Remise » et « Encaissé » des tiroirs.
+  const queueOf = {};
+  svc.forEach((r) => { if (r.promoted_queue_id) queueOf[r.id] = r.promoted_queue_id; });
+  const disc = await (salonId ? discountsByQueueId(salonId, Object.values(queueOf)) : Promise.resolve({})).catch(() => ({}));
+  Object.keys(queueOf).forEach((apptId) => { if (out[apptId] && disc[queueOf[apptId]]) out[apptId].discount = disc[queueOf[apptId]]; });
   ext.forEach((e) => {
     const p = out[e.appointment_id];
     if (!p) return;
@@ -567,7 +573,7 @@ async function buildApptItems(salonId, rows) {
   const [notes] = await pool.query('SELECT client_key, note FROM client_notes WHERE salon_id = ?', [salonId]);
   const noteByKey = Object.fromEntries(notes.map((n) => [n.client_key, n.note]));
   // Detail du prix : simple affichage, ne doit jamais empecher de lister les RDV.
-  const pricing = await apptPricing(rows).catch((e) => { console.error('apptPricing', e && e.message); return {}; });
+  const pricing = await apptPricing(rows, salonId).catch((e) => { console.error('apptPricing', e && e.message); return {}; });
   return rows.map((r) => {
       // Statut affiche : annule reste annule ; termine si la coupe
       // promue en file est marquee "done" ; sinon confirme (a venir,

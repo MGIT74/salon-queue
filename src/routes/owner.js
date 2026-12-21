@@ -760,6 +760,23 @@ function addSaleToMethods(byMethod, s) {
   byMethod[s.payment_method] = (byMethod[s.payment_method] || 0) + s.total_price_cents;
 }
 
+/** Remises de la période (Z) : nombre, total remisé, CA brut (avant remises), et par personne qui les a accordées. */
+function discountSummary(sales) {
+  const out = { count: 0, total_cents: 0, gross_cents: 0, by: {} };
+  sales.forEach((s) => {
+    const d = Number(s.discount_cents) || 0;
+    out.gross_cents += (Number(s.total_price_cents) || 0) + d;
+    if (d <= 0) return;
+    out.count += 1;
+    out.total_cents += d;
+    const who = String(s.discount_by || 'Non indiqué').replace(/ \(validé admin\)$/, '');
+    if (!out.by[who]) out.by[who] = { count: 0, cents: 0 };
+    out.by[who].count += 1;
+    out.by[who].cents += d;
+  });
+  return out;
+}
+
 router.get('/caisse/current-period', requireAdminOrBarber, wrap(async (req, res) => {
   const [[lastClosing]] = await pool.query(
     'SELECT period_end FROM cash_closings WHERE salon_id = ? ORDER BY period_end DESC LIMIT 1',
@@ -793,6 +810,7 @@ router.get('/caisse/current-period', requireAdminOrBarber, wrap(async (req, res)
     sales_count: sales.length,
     by_method: byMethod,
     by_barber: byBarber,
+    discounts: discountSummary(sales),
     // Fermeture automatique passée avec des ventes non clôturées : le dashboard affiche « Clôture Z en attente ».
     caisse_lock: await (async () => { const l = await getCaisseLock(req.salon.id, await getSettings(req.salon.id)); return l ? { reason: l.reason, message: l.message } : null; })()
   });
@@ -836,10 +854,10 @@ router.post('/caisse/close', requireAdminOrBarber, wrap(async (req, res) => {
 
       const [sales] = await db.query(
         periodStart
-          ? `SELECT s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, b.name AS barber_name
+          ? `SELECT s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
              FROM sales s LEFT JOIN barbers b ON b.id = s.barber_id
              WHERE s.salon_id = ? AND s.created_at > ?`
-          : `SELECT s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, b.name AS barber_name
+          : `SELECT s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
              FROM sales s LEFT JOIN barbers b ON b.id = s.barber_id
              WHERE s.salon_id = ?`,
         periodStart ? [req.salon.id, periodStart] : [req.salon.id]
@@ -918,9 +936,9 @@ router.post('/caisse/close', requireAdminOrBarber, wrap(async (req, res) => {
         zNumber = maxZ + 1;
         try {
           await db.query(
-            `INSERT INTO cash_closings (id, salon_id, period_start, period_end, total_cents, sales_count, breakdown_json, z_number, starting_cash_cents, by_barber_json, by_item_json, vat_json, closed_by)
-             VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [id, req.salon.id, periodStart, total, sales.length, JSON.stringify(byMethod), zNumber, startingCashCents, JSON.stringify(byBarber), JSON.stringify(byItem), JSON.stringify(byVatRate), actorLabel]
+            `INSERT INTO cash_closings (id, salon_id, period_start, period_end, total_cents, sales_count, breakdown_json, z_number, starting_cash_cents, by_barber_json, by_item_json, vat_json, closed_by, discount_json)
+             VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [id, req.salon.id, periodStart, total, sales.length, JSON.stringify(byMethod), zNumber, startingCashCents, JSON.stringify(byBarber), JSON.stringify(byItem), JSON.stringify(byVatRate), actorLabel, JSON.stringify(discountSummary(sales))]
           );
           break;
         } catch (err) {
@@ -1068,6 +1086,8 @@ router.get('/caisse/closings/:id', requireAdminOrBarber, wrap(async (req, res) =
   try { byItem = JSON.parse(row.by_item_json || '{}'); } catch (e) { byItem = {}; }
   let byVat = {};
   try { byVat = JSON.parse(row.vat_json || '{}'); } catch (e) { byVat = {}; }
+  let discounts = null;
+  try { discounts = row.discount_json ? JSON.parse(row.discount_json) : null; } catch (e) { discounts = null; }
 
   res.json({
     ok: true,
@@ -1082,6 +1102,7 @@ router.get('/caisse/closings/:id', requireAdminOrBarber, wrap(async (req, res) =
     by_barber: byBarber,
     by_item: byItem,
     by_vat: byVat,
+    discounts,
     starting_cash_cents: row.starting_cash_cents,
     grand_total_cents: Number(grandTotal)
   });

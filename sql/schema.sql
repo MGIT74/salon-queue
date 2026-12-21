@@ -1613,3 +1613,20 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'appointments' AND index_name = 'idx_appointments_salon_sched');
 SET @sql := IF(@idx = 0, 'CREATE INDEX idx_appointments_salon_sched ON appointments(salon_id, scheduled_at)', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Remise en caisse : montant total remisé de la vente, libellé (« 10 % » ou « 5,00 € »), motif obligatoire et
+-- qui l'a accordée. Chaque ligne garde son prix AVANT remise (original_price_cents) ; unit_price_cents reste le
+-- prix réellement encaissé (TVA, chiffre par coiffeur, statistiques et Z restent justes sans autre calcul).
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sales' AND column_name = 'discount_cents');
+SET @sql := IF(@c = 0, 'ALTER TABLE sales ADD COLUMN discount_cents INT NOT NULL DEFAULT 0, ADD COLUMN discount_label VARCHAR(40) NULL, ADD COLUMN discount_reason VARCHAR(100) NULL, ADD COLUMN discount_by VARCHAR(100) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sale_items' AND column_name = 'original_price_cents');
+SET @sql := IF(@c = 0, 'ALTER TABLE sale_items ADD COLUMN original_price_cents INT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'cash_closings' AND column_name = 'discount_json');
+SET @sql := IF(@c = 0, 'ALTER TABLE cash_closings ADD COLUMN discount_json TEXT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+-- Tiroirs clients : retrouver vite les ventes remisées d'un salon (lib/saleDiscounts.js).
+SET @idx := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'sales' AND index_name = 'idx_sales_salon_discount');
+SET @sql := IF(@idx = 0, 'CREATE INDEX idx_sales_salon_discount ON sales(salon_id, discount_cents)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

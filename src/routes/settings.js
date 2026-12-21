@@ -27,7 +27,7 @@ const EDITABLE = [
   'email_tpl_signup_subject', 'email_tpl_signup_body',
   'accent_color', 'login_image_url',
   'color_cat_service', 'color_cat_extra', 'color_cat_product',
-  'caisse_inactivity_seconds', 'caisse_reopen_hour', 'currency', 'salon_website_url',
+  'caisse_inactivity_seconds', 'caisse_reopen_hour', 'discount_admin_pct', 'currency', 'salon_website_url',
   'caisse_open_enabled', 'caisse_open_hour', 'caisse_close_enabled', 'caisse_close_hour',
   'rdv_slot_step_min', 'rdv_min_lead_min', 'rdv_max_advance_days',
   'rdv_buffer_min', 'rdv_cancel_deadline_min', 'rdv_prep_alert_min',
@@ -155,7 +155,8 @@ router.put('/', requireAdmin, wrap(async (req, res) => {
     rdv_max_advance_days: [0, 730], rdv_buffer_min: [0, 480],
     rdv_cancel_deadline_min: [0, 10080], rdv_prep_alert_min: [0, 1440],
     notify_before_min: [0, 10080], caisse_inactivity_seconds: [0, 86400],
-    caisse_reopen_hour: [0, 23], smtp_port: [1, 65535], timer_early_min: [0, 240]
+    caisse_reopen_hour: [0, 23], smtp_port: [1, 65535], timer_early_min: [0, 240],
+    discount_admin_pct: [0, 100]
   };
   for (const [key, bounds] of Object.entries(limits)) {
     if (patch[key] === undefined) continue;
@@ -467,6 +468,8 @@ router.get('/public', wrap(async (req, res) => {
     gift_card_image_url: s.gift_card_image_url || null,
     caisse_inactivity_seconds: s.caisse_inactivity_seconds ? Number(s.caisse_inactivity_seconds) : 15,
     caisse_reopen_hour: s.caisse_reopen_hour || '00:00',
+    // Remise en caisse : au-delà de ce pourcentage du ticket, le mot de passe admin est demandé (20 % par défaut).
+    discount_admin_pct: s.discount_admin_pct === undefined || s.discount_admin_pct === '' ? 20 : Number(s.discount_admin_pct),
     currency: s.currency || 'EUR',
     website_url: s.salon_website_url || null,
     rdv_slot_step_min: s.rdv_slot_step_min ? Number(s.rdv_slot_step_min) : 15,

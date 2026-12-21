@@ -9,7 +9,9 @@ const { compteLink } = require('../lib/safeUrl');
 const requireAdmin = require('../middleware/auth');
 const requireAdminOrBarber = require('../middleware/barberAuth');
 const { wrap } = require('../lib/wrap');
-const { isBlocked, recordFailure } = require('../middleware/rateLimiter');
+const { isBlocked, recordFailure, recordSuccess } = require('../middleware/rateLimiter');
+const { verifyOwnerPassword } = require('../middleware/auth');
+const { encryptSecret, decryptSecret } = require('../lib/secretBox');
 const { withCashLock, HttpError } = require('../lib/cashLock');
 
 const router = express.Router();
@@ -51,6 +53,33 @@ function generateGiftCode() {
 const ITEM_TYPES = ['service', 'extra', 'product'];
 const MAX_QTY = 999;
 const MAX_UNIT_PRICE_CENTS = 10_000_000; // 100 000 €
+
+/**
+ * Remise au-delà du plafond du salon : l'admin tape son mot de passe UNE fois dans la fenêtre « Remise » de la
+ * caisse ; on lui rend un jeton de validation chiffré (salon + expiration 4 h) que la vente renvoie. Le mot de
+ * passe n'est ainsi jamais gardé par la caisse (ni rejoué, ni stocké pour un réessai après paiement carte).
+ */
+const DISCOUNT_APPROVAL_TTL_MS = 4 * 60 * 60 * 1000;
+function discountApprovalValid(token, salonId) {
+  if (typeof token !== 'string' || !token.startsWith('enc:v1:') || token.length > 600) return false;
+  try {
+    const t = JSON.parse(decryptSecret(token));
+    return t && t.k === 'discount' && t.s === salonId && Number(t.e) > Date.now();
+  } catch (e) { return false; }
+}
+router.post('/discount-approval', requireAdminOrBarber, wrap(async (req, res) => {
+  const pw = typeof req.body.password === 'string' ? req.body.password : '';
+  const rlKey = 'discount-admin:' + req.salon.owner_id + ':' + (req.ip || 'unknown');
+  const blockedFor = isBlocked(rlKey);
+  if (blockedFor) { res.set('Retry-After', String(blockedFor)); return res.status(429).json({ error: 'Trop de tentatives, réessayez plus tard.' }); }
+  const ok = pw && await verifyOwnerPassword(req.salon, pw);
+  if (!ok) {
+    recordFailure(rlKey);
+    return res.status(403).json({ error: 'Mot de passe admin incorrect.' });
+  }
+  recordSuccess(rlKey);
+  res.json({ ok: true, token: encryptSecret(JSON.stringify({ k: 'discount', s: req.salon.id, e: Date.now() + DISCOUNT_APPROVAL_TTL_MS })) });
+}));
 
 router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
   const { payment_method, items, queue_id, gift, loyalty_redeem } = req.body;
@@ -122,11 +151,18 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
     if (unitPrice > MAX_UNIT_PRICE_CENTS) {
       return res.status(400).json({ error: 'Prix invalide' });
     }
+    // Remise : prix AVANT remise de la ligne (jamais en dessous du prix encaissé).
+    let originalPrice = it.original_price_cents === undefined || it.original_price_cents === null ? null : Math.round(Number(it.original_price_cents));
+    if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < unitPrice || originalPrice > MAX_UNIT_PRICE_CENTS)) {
+      return res.status(400).json({ error: 'Remise invalide sur « ' + String(it.item_name || 'Article').slice(0, 60) + ' »' });
+    }
+    if (originalPrice === unitPrice) originalPrice = null;
     cleanItems.push({
       item_type: ITEM_TYPES.includes(it.item_type) ? it.item_type : 'product',
       item_id: typeof it.item_id === 'string' && it.item_id ? it.item_id.slice(0, 36) : null,
       item_name: String(it.item_name || 'Article').slice(0, 255),
       unit_price_cents: unitPrice,
+      original_price_cents: originalPrice,
       quantity: qty,
       barber_id: typeof it.barber_id === 'string' ? it.barber_id : null,
       // Ticket groupé : la personne (passage) de cette ligne - seulement l'un des passages réglés par ce ticket.
@@ -140,6 +176,34 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
     if (gift || req.body.balance) return res.status(400).json({ error: 'Une recharge de crédit coiffeur ne peut pas être un cadeau ni un reste à payer.' });
     creditLines.forEach((it) => { it.item_type = 'product'; it.item_id = null; });
     if (creditLines.some((it) => it.unit_price_cents < 1)) return res.status(400).json({ error: 'Montant de recharge invalide' });
+  }
+
+  // ---- Remise en caisse : motif obligatoire, jamais sur un cadeau ni une recharge, seuil au-delà duquel
+  // le mot de passe admin est demandé (réglage du salon, 20 % par défaut). ----
+  const discountCents = cleanItems.reduce((a, it) => a + (it.original_price_cents !== null ? (it.original_price_cents - it.unit_price_cents) * it.quantity : 0), 0);
+  let discountInfo = null;
+  if (discountCents > 0) {
+    if (gift) return res.status(400).json({ error: 'Pas de remise sur une carte cadeau.' });
+    if (creditLines.some((it) => it.original_price_cents !== null)) return res.status(400).json({ error: 'Pas de remise sur une recharge de crédit coiffeur.' });
+    const d = req.body.discount && typeof req.body.discount === 'object' ? req.body.discount : {};
+    const reason = String(d.reason || '').trim().slice(0, 100);
+    if (!reason) return res.status(400).json({ error: 'Indiquez le motif de la remise.' });
+    const grossCents = cleanItems.reduce((a, it) => a + (it.original_price_cents !== null ? it.original_price_cents : it.unit_price_cents) * it.quantity, 0);
+    const s = await getSettings(req.salon.id);
+    const rawMax = s.discount_admin_pct;
+    const maxPct = rawMax === undefined || rawMax === null || rawMax === '' ? 20 : Number(rawMax);
+    let byAdmin = !req.barberId;   // session admin (mot de passe) : pas de plafond
+    if (!byAdmin && discountCents * 100 > maxPct * grossCents) {
+      if (!discountApprovalValid(d.admin_token, req.salon.id)) {
+        return res.status(403).json({ error: 'Remise au-delà de ' + maxPct + ' % : la validation par le mot de passe admin est requise.', admin_required: true, max_pct: maxPct });
+      }
+      byAdmin = 'validated';
+    }
+    let byName = "l'admin";
+    const whoId = req.actingBarberId || req.barberId;
+    if (whoId) { const [[w]] = await pool.query('SELECT name FROM barbers WHERE id = ? AND salon_id = ?', [whoId, req.salon.id]); if (w) byName = w.name; }
+    if (byAdmin === 'validated') byName += ' (validé admin)';
+    discountInfo = { cents: discountCents, label: String(d.label || '').trim().slice(0, 40) || null, reason, by: byName.slice(0, 100) };
   }
 
   let outcome;
@@ -315,7 +379,7 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         total += it.quantity * it.unit_price_cents;
         it.vat_rate = rateForItem(vatList, vatIdByItem[it.item_type + ':' + it.item_id]);
         const lineBarberId = it.barber_id && validLineBarberIds.has(it.barber_id) ? it.barber_id : null;
-        return [crypto.randomUUID(), saleId, it.item_type, it.item_id, it.item_name, it.unit_price_cents, it.quantity, lineBarberId, it.vat_rate, it.queue_id];
+        return [crypto.randomUUID(), saleId, it.item_type, it.item_id, it.item_name, it.unit_price_cents, it.quantity, lineBarberId, it.vat_rate, it.queue_id, it.original_price_cents];
       });
       // Paiement partagé : la part en espèces doit être strictement entre 0 et le total (le reste = carte).
       let cashCents = null;
@@ -326,11 +390,12 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         }
       }
       await db.query(
-        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id, card_manual_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [saleId, req.salon.id, barberId, payment_method, total, cashCents, ticketNumber, queue_id || null, clientRequestId, cardManualBy]
+        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id, card_manual_by, discount_cents, discount_label, discount_reason, discount_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [saleId, req.salon.id, barberId, payment_method, total, cashCents, ticketNumber, queue_id || null, clientRequestId, cardManualBy,
+          discountInfo ? discountInfo.cents : 0, discountInfo ? discountInfo.label : null, discountInfo ? discountInfo.reason : null, discountInfo ? discountInfo.by : null]
       );
       await db.query(
-        'INSERT INTO sale_items (id, sale_id, item_type, item_id, item_name, unit_price_cents, quantity, barber_id, vat_rate, queue_id) VALUES ?',
+        'INSERT INTO sale_items (id, sale_id, item_type, item_id, item_name, unit_price_cents, quantity, barber_id, vat_rate, queue_id, original_price_cents) VALUES ?',
         [itemRows]
       );
 

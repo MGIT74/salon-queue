@@ -26,6 +26,8 @@ let JSDOM = null; try { JSDOM = require('jsdom').JSDOM; } catch (_) { /* absent 
     w.renderNext = () => calls.push(['renderNext']); w.renderActive = () => {};
     w.toggleNextDetail = (id) => calls.push(['toggle', id]);
     w.eur = (c) => (c / 100).toFixed(2) + ' €'; w.formatMinutes = (m) => m + ' min';
+    // Remise en caisse (helpers partagés d'app.js) : sans remise, affichage inchangé.
+    w.visitPriceHtml = (v) => (v && v.total_price_cents ? ' · ' + w.eur(v.total_price_cents) : ''); w.discountBadgeHtml = () => ''; w.visitsDiscountSummary = () => '';
     w.hasBookableSchedule = () => true; w.isOnLeaveOn = () => false; w.isWalkinOn = () => false; w.barberOffOn = () => false; w.barberOffSlotsHtml = () => '';
     w.queue = [{ id: 'q-rdv', is_appointment: 1 }, { id: 'q-walk', is_appointment: 0 }];
     w.allBarbers = [{ id: 'b1', name: 'Thomas', accepts_appointments: 1, active: 1 }, { id: 'b2', name: 'Ibrahim', accepts_appointments: 1, active: 1 }];

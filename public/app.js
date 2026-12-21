@@ -447,6 +447,14 @@ function buildZText(r, o) {
     out.push(twoCols('TOTAL TVA', money(totalVat)));
   }
 
+  var dz = r.discounts;
+  if (dz && dz.total_cents > 0) {
+    out.push(sep()); out.push('REMISES');
+    out.push(twoCols('CA brut', money(dz.gross_cents)));
+    out.push(twoCols('Remises (' + dz.count + ')', '-' + money(dz.total_cents)));
+    out.push(twoCols('CA net', money(dz.gross_cents - dz.total_cents)));
+    Object.keys(dz.by || {}).forEach(function (k) { push(row(k + ' (' + dz.by[k].count + ')', '-' + money(dz.by[k].cents))); });
+  }
   var cash = (r.breakdown || {}).especes || 0, start = r.starting_cash_cents || 0;
   out.push(sep()); out.push('FOND DE CAISSE');
   push(row('Fond de caisse (reste en caisse)', money(start)));
@@ -950,10 +958,68 @@ function apptPricingHtml(a) {
   return '<div class="detail-row" style="flex-direction:column;align-items:stretch;gap:0">' +
     '<div style="display:flex;justify-content:space-between;gap:10px"><span class="detail-label">Prix</span>' +
     '<span class="detail-value">' + formatMinutes(p.total_duration_min) + ' · ' + eur(p.total_cents) + '</span></div>' +
-    html + charged + '</div>';
+    html + charged + '</div>' + (typeof discountRowsHtml === 'function' ? discountRowsHtml(p.discount) : '');
 }
 
 /** Les lignes d'infos d'un RDV, IDENTIQUES dans les tiroirs de l'admin, de la caisse et du poste. */
+/* ---------- Remise en caisse : affichée partout (tiroirs « détails du client », historiques, listes, Z) ----------
+   d = { discount_cents, original_cents, paid_cents, label, reason, by, ticket_number, payment_method, at } (voir lib/saleDiscounts). */
+var DISCOUNT_PAY_LABELS = { especes: 'Espèces', cb: 'CB', partage: 'Partagé', autre: 'Autre' };
+function discountPillHtml(text, title) {
+  return '<span class="discount-pill" title="' + esc(title || '') + '" style="display:inline-block;margin-left:6px;padding:2px 9px;border-radius:999px;background:rgba(52,199,89,.16);color:var(--green);font-size:12px;font-weight:600;white-space:nowrap;vertical-align:middle">' + esc(text) + '</span>';
+}
+/** « remise −10 % · client fidèle » (ou « −5,00 € » quand la remise est en euros). */
+function discountBadgeHtml(d) {
+  if (!d || !(d.discount_cents > 0)) return '';
+  var amount = d.label && /%/.test(d.label) ? '−' + d.label : '−' + eur(d.discount_cents);
+  return discountPillHtml('remise ' + amount + (d.reason ? ' · ' + d.reason : ''), 'Remise de ' + eur(d.discount_cents) + (d.by ? ' accordée par ' + d.by : ''));
+}
+/** Prix d'un passage remisé : ancien prix barré puis prix payé. */
+function discountPriceHtml(d) {
+  return '<s style="color:var(--grey);font-weight:400">' + eur(d.original_cents) + '</s> ' + eur(d.paid_cents);
+}
+/** Prix d'une ligne d'historique de passages (tiroirs) : barré + badge si remise, sinon le prix habituel. */
+function visitPriceHtml(v) {
+  if (v && v.discount) return ' · ' + discountPriceHtml(v.discount);
+  return v && v.total_price_cents ? ' · ' + eur(v.total_price_cents) : '';
+}
+/** « · 3 avec remise (−8,60 €) » après le nombre de passages. */
+function visitsDiscountSummary(items) {
+  var withD = (items || []).filter(function (v) { return v.discount && v.discount.discount_cents > 0; });
+  if (!withD.length) return '';
+  var sum = withD.reduce(function (a, v) { return a + v.discount.discount_cents; }, 0);
+  return ' · ' + withD.length + ' avec remise (−' + eur(sum) + ')';
+}
+/** Lignes « Remise » et « Encaissé » des détails d'un passage remisé. */
+function discountRowsHtml(d) {
+  if (!d || !(d.discount_cents > 0)) return '';
+  var when = d.at ? new Date(d.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+  var amount = (d.label && /%/.test(d.label) ? '−' + d.label + ' · ' : '') + '−' + eur(d.discount_cents);
+  var sub = [d.reason, d.by ? 'par ' + d.by : '', when].filter(Boolean).join(' · ');
+  return '<div class="detail-row" style="align-items:flex-start"><span class="detail-label">Remise</span><span class="detail-value" style="text-align:right">' +
+      '<span style="color:var(--green)">' + esc(amount) + '</span>' + (sub ? '<span style="display:block;font-size:12px;font-weight:400;color:var(--grey)">' + esc(sub) + '</span>' : '') + '</span></div>' +
+    '<div class="detail-row"><span class="detail-label">Encaissé</span><span class="detail-value">' + discountPriceHtml(d) +
+      ' · ' + esc(DISCOUNT_PAY_LABELS[d.payment_method] || d.payment_method || '') + (d.ticket_number ? ' · ticket n° ' + esc(d.ticket_number) : '') + '</span></div>';
+}
+/** Badge d'une vente remisée (historiques de caisse, ventes du dashboard). */
+function saleDiscountBadgeHtml(s) {
+  if (!s || !(Number(s.discount_cents) > 0)) return '';
+  var amount = s.discount_label && /%/.test(s.discount_label) ? '−' + s.discount_label + ' · −' + eur(s.discount_cents) : '−' + eur(s.discount_cents);
+  return discountPillHtml('remise ' + amount + (s.discount_reason ? ' · ' + s.discount_reason : ''), s.discount_by ? 'Accordée par ' + s.discount_by : '');
+}
+/** Section « Remises » du ticket Z (écran) : CA brut, remises, CA net, et par personne. */
+function zDiscountHtml(r) {
+  var d = r && r.discounts;
+  if (!d || !(d.total_cents > 0)) return '';
+  var by = Object.keys(d.by || {}).map(function (k) { return { name: k, count: d.by[k].count, cents: d.by[k].cents }; })
+    .sort(function (a, b) { return b.cents - a.cents; });
+  return '<div class="zsection-label">Remises</div>' +
+    '<div class="zline"><span>Chiffre d\'affaires brut</span><span>' + eur(d.gross_cents) + '</span></div>' +
+    '<div class="zline"><span>Remises accordées (' + d.count + ')</span><span>−' + eur(d.total_cents) + '</span></div>' +
+    '<div class="zline total"><span>Chiffre d\'affaires net</span><span>' + eur(d.gross_cents - d.total_cents) + '</span></div>' +
+    by.map(function (b) { return '<div class="zline"><span>' + esc(b.name) + ' (' + b.count + ')</span><span>−' + eur(b.cents) + '</span></div>'; }).join('');
+}
+
 function apptInfoRowsHtml(a) {
   var p = a.pricing, extras = p && p.extras && p.extras.length && (p.service_price_cents || p.service_duration_min)
     ? ' + ' + p.extras.map(function (x) { return x.name; }).join(' + ') : '';
