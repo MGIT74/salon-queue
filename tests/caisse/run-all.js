@@ -222,6 +222,7 @@ const suite = [
   ['199-partage-calcul-ecrans.js', false, ['exit']],
   ['200-plusieurs-exemplaires.js', false, ['exit']],
   ['201-remise-caisse.js', false, ['exit']],
+  ['202-file-verrou-sans-erreur.js', false, ['exit']],
 ];
 
 let bad = 0;
