@@ -387,7 +387,8 @@ router.post('/login', loginRateLimiter('barber-pin-login'), wrap(async (req, res
 
 /**
  * Remplace tous les horaires d'un coiffeur d'un coup.
- * Corps attendu : { schedules: [{ weekday, start_time, end_time, active }, ...] }
+ * Corps attendu : { schedules: [{ weekday, start_time, end_time, active, extra_from?, extra_to?, extra_off? }, ...] }
+ * extra_from / extra_to : plage des RDV extra de ce coiffeur ce jour-là ; extra_off : pas d'extra ce jour-là.
  */
 router.put('/:id/schedule', requireAdmin, wrap(async (req, res) => {
   const [[owned]] = await pool.query(
@@ -410,6 +411,15 @@ router.put('/:id/schedule', requireAdmin, wrap(async (req, res) => {
         !validHour(x.start_time) || !validHour(x.end_time) || x.start_time >= x.end_time)) {
     return res.status(400).json({ error: 'Horaires ou pauses invalides : aucune modification' });
   }
+  // RDV extra du jour : rien (plage du salon), une plage « de … à … » (de 6:00 à minuit au plus), ou « pas d'extra ».
+  const validExtra = (v) => v === '24:00' || validHour(v);
+  for (const x of list) {
+    const has = x.extra_from || x.extra_to;
+    if (x.extra_off && has) return res.status(400).json({ error: "RDV extra : choisissez une plage OU « Pas d'extra », pas les deux." });
+    if (has && (!validExtra(x.extra_from) || !validExtra(x.extra_to) || x.extra_from >= x.extra_to || x.extra_from < '06:00')) {
+      return res.status(400).json({ error: 'Plage des RDV extra invalide (de 6:00 à minuit, début avant la fin) : aucune modification' });
+    }
+  }
   let rows = [], breakRows = [];
   const conn = await pool.getConnection();
   try {
@@ -424,11 +434,12 @@ router.put('/:id/schedule', requireAdmin, wrap(async (req, res) => {
   // être proposable pour un RDV, cf. la liste "Ajouter un RDV").
   rows = list
     .filter((s) => s.start_time && s.end_time)
-    .map((s) => [crypto.randomUUID(), req.params.id, Number(s.weekday), s.start_time, s.end_time, s.active ? 1 : 0]);
+    .map((s) => [crypto.randomUUID(), req.params.id, Number(s.weekday), s.start_time, s.end_time, s.active ? 1 : 0,
+      s.extra_off ? null : (s.extra_from || null), s.extra_off ? null : (s.extra_to === '24:00' ? '23:59:59' : (s.extra_to || null)), s.extra_off ? 1 : 0]);
 
   if (rows.length) {
     await conn.query(
-      'INSERT INTO barber_schedules (id, barber_id, weekday, start_time, end_time, active) VALUES ?',
+      'INSERT INTO barber_schedules (id, barber_id, weekday, start_time, end_time, active, extra_from, extra_to, extra_off) VALUES ?',
       [rows]
     );
   }

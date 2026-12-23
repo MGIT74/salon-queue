@@ -1637,6 +1637,12 @@ SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 
 SET @sql := IF(@c = 0, 'ALTER TABLE appointments ADD COLUMN extra_by VARCHAR(120) NULL, ADD COLUMN extra_at DATETIME NULL', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- RDV extra réglés par coiffeur et par jour (Coiffeurs > Horaires > « + Extra ») : sa propre plage (extra_from / extra_to)
+-- ou « Pas d'extra ce jour-là » (extra_off = 1). Rien de réglé : la plage générale du salon (Réglages > Calendrier).
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'barber_schedules' AND column_name = 'extra_off');
+SET @sql := IF(@c = 0, 'ALTER TABLE barber_schedules ADD COLUMN extra_from TIME NULL, ADD COLUMN extra_to TIME NULL, ADD COLUMN extra_off TINYINT(1) NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 -- Réparation : les ventes coupaient l'identifiant catalogue à 36 caractères. Un supplément / une prestation au nom long
 -- (ex. « cire_epilation_oreilles_pommettes_nez ») payé d'avance réapparaissait en « reste à payer ». On remet
 -- l'identifiant complet quand le préfixe de 36 caractères désigne un seul article du salon (et aucun article court).
