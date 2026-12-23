@@ -55,23 +55,34 @@ try { playwright = require('playwright'); } catch (e) {}
   r = await fc('10:00');
   check('dans les horaires et libre : pas « extra »', r.body.ok && !r.body.extra, JSON.stringify(r.body));
 
-  console.log('\n[A2] Bornes = horaires du SALON (réglages), pas une heure fixe');
+  console.log('\n[A2] Plage des RDV extra réglée par le salon (Réglages > Calendrier), pas une heure fixe');
   const savedSalon = sql("SELECT CONCAT_WS('|',weekday,start_time,end_time,active) FROM salon_schedules WHERE salon_id='s1'").split('\n').filter(Boolean);
-  const restoreSalon = () => { sql("DELETE FROM salon_schedules WHERE salon_id='s1'"); savedSalon.forEach((l) => { const [w, a0, b0, ac] = l.split('|'); sql(`INSERT INTO salon_schedules (id,salon_id,weekday,start_time,end_time,active) VALUES (UUID(),'s1',${w},'${a0}','${b0}',${ac})`); }); };
-  sql("DELETE FROM salon_schedules WHERE salon_id='s1'");
-  for (let w = 0; w <= 6; w++) sql(`INSERT INTO salon_schedules (id,salon_id,weekday,start_time,end_time,active) VALUES (UUID(),'s1',${w},'07:00:00','22:00:00',${w === WD ? 1 : 1})`);
+  const restoreSalon = () => {
+    sql("DELETE FROM salon_schedules WHERE salon_id='s1'; DELETE FROM settings WHERE salon_id='s1' AND settings.key IN ('extra_from_hour','extra_to_hour')");
+    savedSalon.forEach((l) => { const [w, a0, b0, ac] = l.split('|'); sql(`INSERT INTO salon_schedules (id,salon_id,weekday,start_time,end_time,active) VALUES (UUID(),'s1',${w},'${a0}','${b0}',${ac})`); });
+  };
+  r = await api('PUT', '/api/settings', { extra_from_hour: '07:00', extra_to_hour: '22:00' }, HA);
+  check('réglage « RDV extra de 7:00 à 22:00 » enregistré', r.status === 200, JSON.stringify(r.body));
+  r = await api('GET', '/api/salon-calendar/schedule');
+  check('agenda : la plage des extras est envoyée aux écrans', r.body.extra_window && r.body.extra_window.from === '07:00' && r.body.extra_window.to === '22:00', JSON.stringify(r.body.extra_window));
+  r = await api('PUT', '/api/settings', { extra_from_hour: '20:00', extra_to_hour: '08:00' }, HA);
+  check('plage à l\'envers : refusée', r.status === 400);
   r = await fc('07:00');
-  check('salon ouvert 7:00 – 22:00, coiffeur 9:30 – 19:00 : extra à 7:00 accepté', r.body.ok && r.body.extra && r.body.extra.kind === 'before', JSON.stringify(r.body));
+  check('coiffeur 9:30 – 19:00, plage 7:00 – 22:00 : extra à 7:00 accepté', r.body.ok && r.body.extra && r.body.extra.kind === 'before', JSON.stringify(r.body));
   r = await fc('06:45');
-  check('6:45 (avant l\'ouverture du salon) : refusé', r.body.ok === false && /horaires du salon \(7:00 – 22:00\)/.test(r.body.error), JSON.stringify(r.body));
+  check('6:45 (avant la plage) : refusé', r.body.ok === false && /plage réglée par le salon \(7:00 – 22:00\)/.test(r.body.error), JSON.stringify(r.body));
   r = await fc('21:30');
   check('21:30 : accepté si la prestation finit avant 22:00', dur <= 30 ? r.body.ok && r.body.extra && r.body.extra.kind === 'after' : r.body.ok === false, JSON.stringify(r.body));
   r = await fc('21:55');
-  check('21:55 : dépasse la fermeture du salon -> refusé', r.body.ok === false && /horaires du salon/.test(r.body.error), JSON.stringify(r.body));
-  sql(`UPDATE salon_schedules SET active = 0 WHERE salon_id='s1' AND weekday=${WD}`);
+  check('21:55 : dépasse la plage -> refusé', r.body.ok === false && /plage réglée/.test(r.body.error), JSON.stringify(r.body));
+  // Salon fermé ce jour-là (horaires généraux du salon : les autres jours seulement).
+  sql("DELETE FROM salon_schedules WHERE salon_id='s1'");
+  for (let w = 0; w <= 6; w++) if (w !== WD) sql(`INSERT INTO salon_schedules (id,salon_id,weekday,start_time,end_time,active) VALUES (UUID(),'s1',${w},'09:00:00','19:00:00',1)`);
   r = await fc('08:00');
-  check('salon fermé ce jour-là (horaires du salon) : pas d\'extra', r.body.ok === false, JSON.stringify(r.body));
-  sql(`UPDATE salon_schedules SET active = 1 WHERE salon_id='s1' AND weekday=${WD}`);
+  check('salon fermé ce jour-là (horaires généraux) : pas d\'extra', r.body.ok === false && /fermé/.test(r.body.error), JSON.stringify(r.body));
+  sql(`INSERT INTO salon_schedules (id,salon_id,weekday,start_time,end_time,active) VALUES (UUID(),'s1',${WD},'09:30:00','19:00:00',1)`);
+  r = await fc('07:00');
+  check('horaires du salon = horaires du coiffeur (9:30 – 19:00) : l\'extra à 7:00 reste possible (plage du réglage)', r.body.ok && r.body.extra, JSON.stringify(r.body));
   const salonCleanup = restoreSalon;
 
   console.log('\n[B] Création');
@@ -161,7 +172,7 @@ try { playwright = require('playwright'); } catch (e) {}
   const fs = require('fs'), path = require('path');
   ['caisse', 'poste', 'dashboard'].forEach((f) => {
     const src = fs.readFileSync(path.join(__dirname, '../../public/' + f + '.html'), 'utf8');
-    check(f + ' : vue Jour élargie de 30 min avant / après les horaires', src.includes('hi = hi.map(function (m) { return Math.min(24 * 60, m + PD_EXTRA_MARGIN); });'));
+    check(f + ' : vue Jour élargie de 30 min avant / après les horaires', src.includes("hi = hi.map(function (m) { return Math.min(xw ? Math.max(m, xw[1]) : 24 * 60, m + PD_EXTRA_MARGIN); });") && src.includes('if (xw) { lo.push(xw[0]); hi.push(xw[1]); }'));
     check(f + ' : étiquette « Extra » même en bloc étroit, et en vue Semaine', src.includes("(a.extra_by ? '<span class=\"pd-extra-tag\"") && src.includes("(a.extra_by ? ' extra' : '') + '\" data-id=\"' + esc(a.id) + '\" ' +") && src.includes("if (a.extra_by) color = '#8e5cf7';"));
   });
   clean(); restoreSchedules(); salonCleanup();
