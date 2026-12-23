@@ -1588,6 +1588,16 @@
   .extra-row.off .extra-times { display: none; }
   .extra-hint { font-size: 12px; color: var(--grey); }
   .extra-add-btn { color: #8e5cf7; }
+  .xw-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; max-width: 640px; box-sizing: border-box;
+    background: rgba(142, 92, 247, .10); border: 1px solid rgba(142, 92, 247, .45); }
+  .xw-tag { font-weight: 700; font-size: 14px; color: #9b6dff; margin-right: 2px; }
+  .xw-lbl { font-size: 14px; color: var(--grey); }
+  .xw-time { padding: 9px 11px; border: 1px solid rgba(142, 92, 247, .55); border-radius: 10px; background: var(--fill); color: var(--ink);
+    font-family: inherit; font-size: 15px; width: 128px; box-sizing: border-box; color-scheme: light dark; }
+  .xw-time:focus { outline: 2px solid #8e5cf7; outline-offset: -1px; }
+  .xw-save { margin-left: auto; }
+  .xw-note { flex-basis: 100%; font-size: 12.5px; color: var(--grey); }
+  @media (max-width: 560px) { .xw-save { margin-left: 0; } .xw-time { width: 108px; } }
   .day-name { width: 92px; font-size: 15px; font-weight: 500; flex-shrink: 0; }
   .day-row input[type="time"] { padding: 9px 11px; border: none; border-radius: 9px;
                                 background: var(--fill); color: var(--ink); font-family: inherit;
@@ -2987,10 +2997,12 @@
 
       <h4 style="font-size:14.5px;font-weight:600;margin:26px 0 4px">RDV extra (équipe seulement)</h4>
       <p class="hint">Plage horaire où l'équipe peut ajouter un RDV extra en dehors des horaires d'un coiffeur (avant son ouverture, pendant sa pause, après sa fermeture), depuis l'agenda, la caisse ou Mon poste. Jamais proposé en ligne. L'agenda affiche des zones « + Extra » jusqu'à ces heures. Laisser vide : de 6:00 à minuit.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        <span>De</span><input type="time" id="extra-from-hour" style="width:120px">
-        <span>à</span><input type="time" id="extra-to-hour" style="width:120px">
-        <button class="btn btn-primary" onclick="saveExtraWindow()">Enregistrer</button>
+      <div class="xw-card">
+        <span class="xw-tag">Extra</span>
+        <label class="xw-lbl" for="extra-from-hour">dès</label><input type="time" id="extra-from-hour" class="xw-time">
+        <label class="xw-lbl" for="extra-to-hour">jusqu'à</label><input type="time" id="extra-to-hour" class="xw-time">
+        <button class="btn btn-primary xw-save" onclick="saveExtraWindow()">Enregistrer</button>
+        <span class="xw-note">Par défaut pour tous les coiffeurs. Un coiffeur peut avoir sa propre plage, jour par jour, dans Coiffeurs › Horaires (« + Extra »).</span>
       </div>
 
       <h4 style="font-size:14.5px;font-weight:600;margin:26px 0 4px">Fermetures exceptionnelles</h4>
