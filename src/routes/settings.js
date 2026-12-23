@@ -28,7 +28,7 @@ const EDITABLE = [
   'accent_color', 'login_image_url',
   'color_cat_service', 'color_cat_extra', 'color_cat_product',
   'caisse_inactivity_seconds', 'caisse_reopen_hour', 'discount_admin_pct', 'currency', 'salon_website_url',
-  'caisse_open_enabled', 'caisse_open_hour', 'caisse_close_enabled', 'caisse_close_hour',
+  'caisse_open_enabled', 'caisse_open_hour', 'caisse_close_enabled', 'caisse_close_hour', 'extra_from_hour', 'extra_to_hour',
   'rdv_slot_step_min', 'rdv_min_lead_min', 'rdv_max_advance_days',
   'rdv_buffer_min', 'rdv_cancel_deadline_min', 'rdv_prep_alert_min',
   // Timer : commencer la prestation d'un client avec RDV X min avant son heure (salon + reglage par coiffeur).
@@ -225,6 +225,15 @@ router.put('/', requireAdmin, wrap(async (req, res) => {
     if (patch[k] !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(patch[k]))) {
       return res.status(400).json({ error: 'Heure invalide (format HH:MM)' });
     }
+  }
+  // Plage des RDV extra (équipe) : HH:MM, vide = pas de limite propre (6:00 – minuit) ; « de » avant « à ».
+  for (const k of ['extra_from_hour', 'extra_to_hour']) {
+    if (patch[k] !== undefined && patch[k] !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(patch[k]))) {
+      return res.status(400).json({ error: 'Heure des RDV extra invalide (format HH:MM)' });
+    }
+  }
+  if (patch.extra_from_hour && patch.extra_to_hour && patch.extra_to_hour <= patch.extra_from_hour) {
+    return res.status(400).json({ error: 'RDV extra : l\'heure de fin doit être après l\'heure de début.' });
   }
   if (patch.caisse_open_enabled === '1' && patch.caisse_close_enabled === '1' && patch.caisse_open_hour && patch.caisse_close_hour &&
       patch.caisse_close_hour <= patch.caisse_open_hour) {

@@ -21,7 +21,9 @@ router.get('/schedule', requireAdminOrBarber, wrap(async (req, res) => {
     'SELECT weekday, start_time, end_time, active FROM salon_schedules WHERE salon_id = ?',
     [req.salon.id]
   );
-  res.json({ ok: true, schedules: rows });
+  // Plage des RDV extra (Réglages > Calendrier) : bornes des zones « + Extra » de l'agenda.
+  const s = await getSettings(req.salon.id);
+  res.json({ ok: true, schedules: rows, extra_window: { from: s.extra_from_hour || null, to: s.extra_to_hour || null } });
 }));
 
 router.put('/schedule', requireAdmin, wrap(async (req, res) => {
