@@ -55,6 +55,25 @@ try { playwright = require('playwright'); } catch (e) {}
   r = await fc('10:00');
   check('dans les horaires et libre : pas « extra »', r.body.ok && !r.body.extra, JSON.stringify(r.body));
 
+  console.log('\n[A2] Bornes = horaires du SALON (réglages), pas une heure fixe');
+  const savedSalon = sql("SELECT CONCAT_WS('|',weekday,start_time,end_time,active) FROM salon_schedules WHERE salon_id='s1'").split('\n').filter(Boolean);
+  const restoreSalon = () => { sql("DELETE FROM salon_schedules WHERE salon_id='s1'"); savedSalon.forEach((l) => { const [w, a0, b0, ac] = l.split('|'); sql(`INSERT INTO salon_schedules (id,salon_id,weekday,start_time,end_time,active) VALUES (UUID(),'s1',${w},'${a0}','${b0}',${ac})`); }); };
+  sql("DELETE FROM salon_schedules WHERE salon_id='s1'");
+  for (let w = 0; w <= 6; w++) sql(`INSERT INTO salon_schedules (id,salon_id,weekday,start_time,end_time,active) VALUES (UUID(),'s1',${w},'07:00:00','22:00:00',${w === WD ? 1 : 1})`);
+  r = await fc('07:00');
+  check('salon ouvert 7:00 – 22:00, coiffeur 9:30 – 19:00 : extra à 7:00 accepté', r.body.ok && r.body.extra && r.body.extra.kind === 'before', JSON.stringify(r.body));
+  r = await fc('06:45');
+  check('6:45 (avant l\'ouverture du salon) : refusé', r.body.ok === false && /horaires du salon \(7:00 – 22:00\)/.test(r.body.error), JSON.stringify(r.body));
+  r = await fc('21:30');
+  check('21:30 : accepté si la prestation finit avant 22:00', dur <= 30 ? r.body.ok && r.body.extra && r.body.extra.kind === 'after' : r.body.ok === false, JSON.stringify(r.body));
+  r = await fc('21:55');
+  check('21:55 : dépasse la fermeture du salon -> refusé', r.body.ok === false && /horaires du salon/.test(r.body.error), JSON.stringify(r.body));
+  sql(`UPDATE salon_schedules SET active = 0 WHERE salon_id='s1' AND weekday=${WD}`);
+  r = await fc('08:00');
+  check('salon fermé ce jour-là (horaires du salon) : pas d\'extra', r.body.ok === false, JSON.stringify(r.body));
+  sql(`UPDATE salon_schedules SET active = 1 WHERE salon_id='s1' AND weekday=${WD}`);
+  const salonCleanup = restoreSalon;
+
   console.log('\n[B] Création');
   r = await create('08:45', 'Ryan', false);
   check('sans confirmation : refusé (hors horaires)', r.status === 409, JSON.stringify(r.body));
@@ -112,7 +131,8 @@ try { playwright = require('playwright'); } catch (e) {}
       const ex = [...document.querySelectorAll('.pd-block.extra')].map((x) => x.textContent);
       const zones = [...document.querySelectorAll('.pd-col.me .pd-extra-btn')].map((x) => x.textContent);
       const other = document.querySelectorAll('.pd-col:not(.me) .pd-extra-btn').length;
-      return { ex, zones, other };
+      const hours = [...document.querySelectorAll('.pd-hour, .pd-hours span, .pd-h')].map((x) => x.textContent.trim()).filter(Boolean);
+      return { ex, zones, other, hours: hours.slice(0, 3) };
     });
     check('blocs violets « Extra » dans l\'agenda (étiquette quand il y a la place)', info.ex.length >= 5 && info.ex.filter((t) => /Extra/.test(t)).length >= 2, JSON.stringify(info.ex));
     check('ma colonne : « + Extra avant 9:30 », « pendant la pause », « après 19:00 »', info.zones.some((t) => /avant 9:30/.test(t)) && info.zones.some((t) => /pause/.test(t)) && info.zones.some((t) => /après 19:00/.test(t)), JSON.stringify(info.zones));
@@ -144,7 +164,7 @@ try { playwright = require('playwright'); } catch (e) {}
     check(f + ' : vue Jour élargie de 30 min avant / après les horaires', src.includes('hi = hi.map(function (m) { return Math.min(24 * 60, m + PD_EXTRA_MARGIN); });'));
     check(f + ' : étiquette « Extra » même en bloc étroit, et en vue Semaine', src.includes("(a.extra_by ? '<span class=\"pd-extra-tag\"") && src.includes("(a.extra_by ? ' extra' : '') + '\" data-id=\"' + esc(a.id) + '\" ' +") && src.includes("if (a.extra_by) color = '#8e5cf7';"));
   });
-  clean(); restoreSchedules();
+  clean(); restoreSchedules(); salonCleanup();
   console.log(`\n${pass} OK, ${fail} ECHEC`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
