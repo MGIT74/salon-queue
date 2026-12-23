@@ -159,7 +159,9 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
     if (originalPrice === unitPrice) originalPrice = null;
     cleanItems.push({
       item_type: ITEM_TYPES.includes(it.item_type) ? it.item_type : 'product',
-      item_id: typeof it.item_id === 'string' && it.item_id ? it.item_id.slice(0, 36) : null,
+      // Identifiant catalogue jusqu'à 60 caractères (comme la colonne) : couper à 36 cassait le « reste à payer »
+      // d'un supplément au nom long payé d'avance (ex. « cire_epilation_oreilles_pommettes_nez », 37 caractères).
+      item_id: typeof it.item_id === 'string' && it.item_id ? it.item_id.slice(0, 60) : null,
       item_name: String(it.item_name || 'Article').slice(0, 255),
       unit_price_cents: unitPrice,
       original_price_cents: originalPrice,

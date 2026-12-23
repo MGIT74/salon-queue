@@ -1636,3 +1636,22 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'appointments' AND column_name = 'extra_by');
 SET @sql := IF(@c = 0, 'ALTER TABLE appointments ADD COLUMN extra_by VARCHAR(120) NULL, ADD COLUMN extra_at DATETIME NULL', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Réparation : les ventes coupaient l'identifiant catalogue à 36 caractères. Un supplément / une prestation au nom long
+-- (ex. « cire_epilation_oreilles_pommettes_nez ») payé d'avance réapparaissait en « reste à payer ». On remet
+-- l'identifiant complet quand le préfixe de 36 caractères désigne un seul article du salon (et aucun article court).
+UPDATE sale_items si JOIN sales s ON s.id = si.sale_id
+  JOIN (SELECT salon_id, LEFT(id, 36) AS p, MIN(id) AS full_id FROM extras WHERE CHAR_LENGTH(id) > 36 GROUP BY salon_id, LEFT(id, 36) HAVING COUNT(*) = 1) e
+    ON e.salon_id = s.salon_id AND e.p = si.item_id
+  SET si.item_id = e.full_id
+  WHERE si.item_type = 'extra' AND CHAR_LENGTH(si.item_id) = 36 AND NOT EXISTS (SELECT 1 FROM extras x WHERE x.id = si.item_id);
+UPDATE sale_items si JOIN sales s ON s.id = si.sale_id
+  JOIN (SELECT salon_id, LEFT(id, 36) AS p, MIN(id) AS full_id FROM services WHERE CHAR_LENGTH(id) > 36 GROUP BY salon_id, LEFT(id, 36) HAVING COUNT(*) = 1) e
+    ON e.salon_id = s.salon_id AND e.p = si.item_id
+  SET si.item_id = e.full_id
+  WHERE si.item_type = 'service' AND CHAR_LENGTH(si.item_id) = 36 AND NOT EXISTS (SELECT 1 FROM services x WHERE x.id = si.item_id);
+UPDATE sale_items si JOIN sales s ON s.id = si.sale_id
+  JOIN (SELECT salon_id, LEFT(id, 36) AS p, MIN(id) AS full_id FROM products WHERE CHAR_LENGTH(id) > 36 GROUP BY salon_id, LEFT(id, 36) HAVING COUNT(*) = 1) e
+    ON e.salon_id = s.salon_id AND e.p = si.item_id
+  SET si.item_id = e.full_id
+  WHERE si.item_type = 'product' AND CHAR_LENGTH(si.item_id) = 36 AND NOT EXISTS (SELECT 1 FROM products x WHERE x.id = si.item_id);
