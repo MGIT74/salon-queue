@@ -3146,8 +3146,9 @@ function posteDayHtml(dateStr, opts) {
   if (meDay) { lo.push(meDay.start); hi.push(meDay.end); }
   // Horaires des collègues aussi : leurs créneaux libres doivent tenir dans la grille.
   team.forEach(function (t) { var d = pdBarberDay((allBarbers || []).find(function (x) { return x.id === t.id; }), dateStr); if (d) { lo.push(d.start); hi.push(d.end); } });
-  // RDV extra : 30 min de plus avant l'ouverture et après la fermeture (zones « + Extra avant / après »).
-  lo = lo.map(function (m) { return Math.max(6 * 60, m - PD_EXTRA_MARGIN); }); hi = hi.map(function (m) { return Math.min(24 * 60, m + PD_EXTRA_MARGIN); });
+  // RDV extra : la grille couvre déjà les horaires du SALON (réglages), qui bornent les extras. Sans horaires de salon
+  // réglés : 30 min de plus avant / après les horaires des coiffeurs.
+  if (!salonDay) { lo = lo.map(function (m) { return Math.max(6 * 60, m - PD_EXTRA_MARGIN); }); hi = hi.map(function (m) { return Math.min(24 * 60, m + PD_EXTRA_MARGIN); }); }
   items.forEach(function (it) { lo.push(it.start); hi.push(it.end); });
   var R0 = Math.floor(Math.min.apply(null, lo) / 60) * 60, R1 = Math.ceil(Math.max.apply(null, hi) / 60) * 60;
   if (R1 - R0 < 4 * 60) R1 = R0 + 4 * 60;
@@ -3625,8 +3626,7 @@ function pdRangeFor(dates, items) {
   dates.forEach(function (d) {
     var sd = salonScheduleByWeekday && salonScheduleByWeekday[new Date(d + 'T00:00:00').getDay()];
     // Vue Jour : 30 min de plus avant l'ouverture et après la fermeture, pour les RDV extra (zones « + Extra »).
-    var mg = dates.length === 1 ? PD_EXTRA_MARGIN : 0;
-    if (sd) { lo.push(Math.max(6 * 60, sd.startMin - mg)); hi.push(Math.min(24 * 60, sd.endMin + mg)); }
+    if (sd) { lo.push(sd.startMin); hi.push(sd.endMin); }
   });
   items.forEach(function (it) { lo.push(it.start); hi.push(it.end); });
   if (!lo.length) { lo.push(9 * 60); hi.push(19 * 60); }
@@ -3641,20 +3641,26 @@ var PD_EXTRA_MARGIN = 30;
 function pdCanExtra(b, isMe) { return !!b; }
 /** « + Extra … » : ouvre « Ajouter un RDV » à cette heure ; le créneau hors horaires se valide en « RDV extra ». */
 function pdExtraAdd(dateStr, barberId, hm) { pdPrefTime = hm; openPosteAddAppointment(dateStr, barberId); pdPrefTime = null; }
-/** Zones hachurées avant l'ouverture / après la fermeture du coiffeur, et bouton « + Extra pendant la pause ». */
+/**
+ * Zones hachurées « + Extra » entre l'ouverture du SALON (réglages > horaires du salon) et le début du coiffeur, et
+ * entre sa fin et la fermeture du salon : un coiffeur peut prendre un client à 7:00 si le salon ouvre à 7:00.
+ * Sans horaires de salon réglés : la marge affichée de la grille.
+ */
 function pdExtraZonesHtml(b, bd, dateStr, R0, R1, PX, isMe) {
   if (!bd || isPastDay(dateStr) || rdvIsSalonClosed(dateStr)) return '';
   var can = pdCanExtra(b, isMe), out = '';
+  var sDay = salonScheduleByWeekday && salonScheduleByWeekday[new Date(dateStr + 'T00:00:00').getDay()];
+  var zLo = Math.max(R0, sDay ? sDay.startMin : R0), zHi = Math.min(R1, sDay ? sDay.endMin : R1);
   var btn = function (label, hm) {
     return can ? '<button type="button" class="pd-extra-btn" onclick="event.stopPropagation();pdExtraAdd(\'' + dateStr + '\',\'' + b.id + '\',\'' + hm + '\')" title="RDV extra (hors horaires) pour ' + esc(b.name) + '">+ Extra ' + label + '</button>' : '';
   };
   var hmS = function (m) { return pdHM(m).replace(/^0/, ''); };
-  if (bd.start > R0) {
-    var h0 = Math.round((bd.start - R0) * PX);
-    out += '<div class="pd-extra-zone" style="top:0;height:' + Math.max(0, h0 - 2) + 'px">' + (h0 >= 26 ? btn('avant ' + hmS(bd.start), pdHM(Math.max(R0, bd.start - PD_EXTRA_MARGIN))) : '') + '</div>';
+  if (bd.start > zLo) {
+    var t0 = Math.round((zLo - R0) * PX), h0 = Math.round((bd.start - zLo) * PX);
+    out += '<div class="pd-extra-zone" style="top:' + t0 + 'px;height:' + Math.max(0, h0 - 2) + 'px">' + (h0 >= 26 ? btn('avant ' + hmS(bd.start), pdHM(Math.max(zLo, bd.start - PD_EXTRA_MARGIN))) : '') + '</div>';
   }
-  if (bd.end < R1) {
-    var t1 = Math.round((bd.end - R0) * PX), h1 = Math.round((R1 - bd.end) * PX);
+  if (bd.end < zHi) {
+    var t1 = Math.round((bd.end - R0) * PX), h1 = Math.round((zHi - bd.end) * PX);
     out += '<div class="pd-extra-zone" style="top:' + (t1 + 2) + 'px;height:' + Math.max(0, h1 - 2) + 'px">' + (h1 >= 26 ? btn('après ' + hmS(bd.end), pdHM(bd.end)) : '') + '</div>';
   }
   return out;

@@ -1306,8 +1306,20 @@ async function forceCheck(barberId, date, time, durationMin, rdvSettings) {
     { skipLead: true, atTime: time, ignoreBusyNow: true, ignoreAppointments: true, ignoreBreaks: true })).length > 0;
   let extra = null;
   if (!inHours) {
-    if (start < EXTRA_MIN_START || end > EXTRA_MAX_END) {
-      return { ok: false, error: 'Un RDV extra se place entre 6:00 et minuit (fin à ' + minutesToTime(Math.min(end, 24 * 60 - 1)) + ' au plus tard).' };
+    // Bornes d'un RDV extra : les horaires du SALON ce jour-là (Réglages > horaires du salon), pas une heure fixe :
+    // si le salon ouvre à 7:00, un coiffeur qui commence à 9:30 peut prendre un client à 7:00. Sans horaires de salon
+    // réglés : de 6:00 à minuit.
+    const [salonRows] = await pool.query(
+      'SELECT ss.weekday, ss.start_time, ss.end_time, ss.active FROM salon_schedules ss JOIN barbers b ON b.salon_id = ss.salon_id WHERE b.id = ?', [barberId]);
+    let lim = [EXTRA_MIN_START, EXTRA_MAX_END];
+    if (salonRows.length) {
+      const sr = salonRows.find((x) => Number(x.weekday) === weekday && x.active);
+      if (!sr) return { ok: false, error: 'Le salon est fermé ce jour-là : pas de RDV extra.' };
+      lim = [timeToMinutes(sr.start_time), timeToMinutes(sr.end_time)];
+    }
+    if (start < lim[0] || end > lim[1]) {
+      const hm0 = (m) => minutesToTime(m).replace(/^0/, '');
+      return { ok: false, error: 'Un RDV extra doit rester dans les horaires du salon (' + hm0(lim[0]) + ' – ' + hm0(lim[1]) + ').' };
     }
     const dayOk = (await computeSlotsForBarber(barberId, date, durationMin, rdvSettings,
       { skipLead: true, atTime: time, ignoreBusyNow: true, ignoreAppointments: true, ignoreBreaks: true, ignoreHours: true })).length > 0;
