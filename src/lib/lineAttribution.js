@@ -107,4 +107,41 @@ async function salesRevenueByBarber(db, salonId, range) {
   return map;
 }
 
-module.exports = { serviceLineTransfers, applyTransfers, salesRevenueByBarber };
+/**
+ * Ticket Z / période de caisse en cours : montant et nombre de tickets par coiffeur, LIGNE PAR LIGNE (même règle que
+ * salesRevenueByBarber : le coiffeur de la ligne, à défaut celui de la vente), et non tout le ticket à celui qui encaisse.
+ * La somme des montants est toujours égale au total des ventes : un éventuel écart (vente sans lignes) va au coiffeur de la vente.
+ * Un ticket partagé entre deux coiffeurs compte pour un ticket chez chacun.
+ *
+ * @param sales  [{ id, barber_id, barber_name, total_price_cents }]
+ * @param lines  [{ sale_id, barber_id, barber_name, unit_price_cents, quantity }]
+ * @returns { [barberId | '_none']: { name, count, total_cents } }
+ */
+function zTotalsByBarber(sales, lines) {
+  const out = {};
+  const add = (id, name, cents) => {
+    const key = id || '_none';
+    if (!out[key]) out[key] = { name: (id && name) || 'Non attribué', count: 0, total_cents: 0 };
+    out[key].total_cents += cents;
+    return key;
+  };
+  const bySale = new Map();
+  lines.forEach((l) => {
+    if (!bySale.has(l.sale_id)) bySale.set(l.sale_id, []);
+    bySale.get(l.sale_id).push(l);
+  });
+  sales.forEach((s) => {
+    const keys = new Set();
+    let rest = Number(s.total_price_cents) || 0;
+    (bySale.get(s.id) || []).forEach((l) => {
+      const cents = Number(l.unit_price_cents) * Number(l.quantity);
+      rest -= cents;
+      keys.add(l.barber_id ? add(l.barber_id, l.barber_name, cents) : add(s.barber_id, s.barber_name, cents));
+    });
+    if (rest !== 0 || !keys.size) keys.add(add(s.barber_id, s.barber_name, rest));
+    keys.forEach((k) => { out[k].count += 1; });
+  });
+  return out;
+}
+
+module.exports = { serviceLineTransfers, applyTransfers, salesRevenueByBarber, zTotalsByBarber };

@@ -16,6 +16,7 @@ const { getPendingRecount } = require('../lib/pendingRecount');
 const { withCashLock, HttpError } = require('../lib/cashLock');
 
 const { guardPasswordAttempt, failPasswordAttempt, clearPasswordAttempt } = require('../middleware/rateLimiter');
+const { zTotalsByBarber } = require('../lib/lineAttribution');
 const router = express.Router();
 
 // --- Salons de la même enseigne (même propriétaire) ----------------------
@@ -797,10 +798,18 @@ router.get('/caisse/current-period', requireAdminOrBarber, wrap(async (req, res)
   sales.forEach((s) => {
     total += s.total_price_cents;
     addSaleToMethods(byMethod, s);
-    const bName = s.barber_name || 'Non assigné';
-    if (!byBarber[bName]) byBarber[bName] = { total_cents: 0, count: 0 };
-    byBarber[bName].total_cents += s.total_price_cents;
-    byBarber[bName].count += 1;
+  });
+  // Par coiffeur : ligne par ligne (celui qui a fait la prestation), pas tout le ticket à celui qui encaisse.
+  const [lines] = sales.length ? await pool.query(
+    `SELECT si.sale_id, si.barber_id, b.name AS barber_name, si.unit_price_cents, si.quantity
+     FROM sale_items si JOIN sales s ON s.id = si.sale_id LEFT JOIN barbers b ON b.id = si.barber_id
+     WHERE s.salon_id = ?` + (periodStart ? ' AND s.created_at > ?' : ''),
+    periodStart ? [req.salon.id, periodStart] : [req.salon.id]
+  ) : [[]];
+  Object.values(zTotalsByBarber(sales, lines)).forEach((b) => {
+    if (!byBarber[b.name]) byBarber[b.name] = { total_cents: 0, count: 0 };
+    byBarber[b.name].total_cents += b.total_cents;
+    byBarber[b.name].count += b.count;
   });
 
   res.json({
@@ -854,10 +863,10 @@ router.post('/caisse/close', requireAdminOrBarber, wrap(async (req, res) => {
 
       const [sales] = await db.query(
         periodStart
-          ? `SELECT s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
+          ? `SELECT s.id, s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
              FROM sales s LEFT JOIN barbers b ON b.id = s.barber_id
              WHERE s.salon_id = ? AND s.created_at > ?`
-          : `SELECT s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
+          : `SELECT s.id, s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
              FROM sales s LEFT JOIN barbers b ON b.id = s.barber_id
              WHERE s.salon_id = ?`,
         periodStart ? [req.salon.id, periodStart] : [req.salon.id]
@@ -868,27 +877,24 @@ router.post('/caisse/close', requireAdminOrBarber, wrap(async (req, res) => {
       }
 
       const byMethod = {};
-      const byBarber = {};
       let total = 0;
       sales.forEach((s) => {
         total += s.total_price_cents;
         addSaleToMethods(byMethod, s);
-        const barberKey = s.barber_id || '_none';
-        if (!byBarber[barberKey]) byBarber[barberKey] = { name: s.barber_name || 'Non attribué', count: 0, total_cents: 0 };
-        byBarber[barberKey].count += 1;
-        byBarber[barberKey].total_cents += s.total_price_cents;
       });
 
       const [saleItems] = await db.query(
         periodStart
-          ? `SELECT si.item_name, si.item_type, si.quantity, si.unit_price_cents, si.vat_rate
-             FROM sale_items si JOIN sales s ON s.id = si.sale_id
+          ? `SELECT si.sale_id, si.barber_id, b.name AS barber_name, si.item_name, si.item_type, si.quantity, si.unit_price_cents, si.vat_rate
+             FROM sale_items si JOIN sales s ON s.id = si.sale_id LEFT JOIN barbers b ON b.id = si.barber_id
              WHERE s.salon_id = ? AND s.created_at > ?`
-          : `SELECT si.item_name, si.item_type, si.quantity, si.unit_price_cents, si.vat_rate
-             FROM sale_items si JOIN sales s ON s.id = si.sale_id
+          : `SELECT si.sale_id, si.barber_id, b.name AS barber_name, si.item_name, si.item_type, si.quantity, si.unit_price_cents, si.vat_rate
+             FROM sale_items si JOIN sales s ON s.id = si.sale_id LEFT JOIN barbers b ON b.id = si.barber_id
              WHERE s.salon_id = ?`,
         periodStart ? [req.salon.id, periodStart] : [req.salon.id]
       );
+      // Par coiffeur : ligne par ligne (celui qui a fait la prestation), pas tout le ticket à celui qui encaisse.
+      const byBarber = zTotalsByBarber(sales, saleItems);
       const byItem = {};
       const vatRateFor = (itemType, snap) => {
         if (snap !== undefined && snap !== null) return Number(snap);
