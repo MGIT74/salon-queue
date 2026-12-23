@@ -1314,10 +1314,16 @@ async function forceCheck(barberId, date, time, durationMin, rdvSettings) {
       return { ok: false, error: 'Le salon est fermé ce jour-là : pas de RDV extra.' };
     }
     const hmToMin = (v, dflt) => (/^\d{2}:\d{2}/.test(String(v || '')) ? timeToMinutes(String(v).slice(0, 5)) : dflt);
-    const lim = [hmToMin(rdvSettings.extra_from_hour, EXTRA_MIN_START), hmToMin(rdvSettings.extra_to_hour, EXTRA_MAX_END)];
+    // Réglage du coiffeur pour ce jour (Coiffeurs > Horaires > « + Extra ») d'abord, sinon la plage du salon.
+    const [[own]] = await pool.query('SELECT extra_from, extra_to, extra_off FROM barber_schedules WHERE barber_id = ? AND weekday = ? AND active = 1', [barberId, weekday]);
+    if (own && own.extra_off) return { ok: false, error: "Pas de RDV extra ce jour-là pour ce coiffeur (réglé dans ses horaires)." };
+    const ownWin = own && own.extra_from && own.extra_to;
+    const toMin = (v) => (String(v).slice(0, 5) === '23:59' ? 24 * 60 : timeToMinutes(String(v).slice(0, 5)));
+    const lim = ownWin ? [toMin(own.extra_from), toMin(own.extra_to)]
+      : [hmToMin(rdvSettings.extra_from_hour, EXTRA_MIN_START), hmToMin(rdvSettings.extra_to_hour, EXTRA_MAX_END)];
     if (start < lim[0] || end > lim[1]) {
       const hm0 = (m) => minutesToTime(m).replace(/^0/, '');
-      return { ok: false, error: 'Un RDV extra doit rester dans la plage réglée par le salon (' + hm0(lim[0]) + ' – ' + (lim[1] >= 24 * 60 ? 'minuit' : hm0(lim[1])) + ').' };
+      return { ok: false, error: 'Un RDV extra doit rester dans la plage réglée ' + (ownWin ? 'pour ce coiffeur ce jour-là' : 'par le salon') + ' (' + hm0(lim[0]) + ' – ' + (lim[1] >= 24 * 60 ? 'minuit' : hm0(lim[1])) + ').' };
     }
     const dayOk = (await computeSlotsForBarber(barberId, date, durationMin, rdvSettings,
       { skipLead: true, atTime: time, ignoreBusyNow: true, ignoreAppointments: true, ignoreBreaks: true, ignoreHours: true })).length > 0;

@@ -1580,6 +1580,14 @@
   .day-row:last-child { border-bottom: none; }
   .day-row-label { display: flex; align-items: center; gap: 12px; }
   .day-row-times { display: flex; align-items: center; gap: 10px; }
+  .extra-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--grey); align-self: stretch; max-width: 380px; box-sizing: border-box;
+    padding: 6px 10px; border-radius: 10px; background: rgba(142, 92, 247, .12); border: 1px solid rgba(142, 92, 247, .45); }
+  .extra-row b { color: #9b6dff; }
+  .extra-row select { width: auto; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--sep); background: var(--fill); color: var(--ink); font: inherit; font-size: 13px; }
+  .extra-times { display: flex; align-items: center; gap: 6px; flex-basis: 100%; }
+  .extra-row.off .extra-times { display: none; }
+  .extra-hint { font-size: 12px; color: var(--grey); }
+  .extra-add-btn { color: #8e5cf7; }
   .day-name { width: 92px; font-size: 15px; font-weight: 500; flex-shrink: 0; }
   .day-row input[type="time"] { padding: 9px 11px; border: none; border-radius: 9px;
                                 background: var(--fill); color: var(--ink); font-family: inherit;
@@ -5803,7 +5811,12 @@ function renderScheduleTab(b) {
             '<button class="btn btn-ghost" style="padding:2px 8px;font-size:12px" onclick="this.closest(\'.break-row\').remove()">✕</button>' +
             '</div>';
         }).join('') +
-        '<button class="btn btn-soft" style="align-self:flex-start;padding:4px 10px;font-size:12.5px" onclick="addBreakRow(this)">+ Pause (ex: déjeuner)</button>' +
+        '<div class="day-break-btns" style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button class="btn btn-soft" style="padding:4px 10px;font-size:12.5px" onclick="addBreakRow(this)">+ Pause (ex: déjeuner)</button>' +
+          ((s && (s.extra_off || (s.extra_from && s.extra_to))) ? '' : '<button class="btn btn-soft extra-add-btn" style="padding:4px 10px;font-size:12.5px" onclick="addExtraRow(this)" title="Plage des RDV extra de ce coiffeur ce jour-là (sinon : celle du salon)">+ Extra (ex : tôt le matin)</button>') +
+        '</div>' +
+        ((s && (s.extra_off || (s.extra_from && s.extra_to))) ? extraRowHtml(s.extra_off ? null : s.extra_from, s.extra_off ? null : s.extra_to, !!s.extra_off) :
+          '<span class="extra-hint">Extra : plage générale du salon (Réglages › Calendrier)</span>') +
       '</div>' +
       '</div>';
   }).join('');
@@ -5840,6 +5853,31 @@ function setBarberColor(id, color) {
     .catch(function (e) { toast(e.message, true); });
 }
 
+/* RDV extra d'un coiffeur pour un jour (Coiffeurs > Horaires) : sa plage « dès … jusqu'à … » ou « Pas d'extra ce jour-là ».
+   Sans ligne : la plage générale du salon (Réglages > Calendrier). */
+function extraRowHtml(from, to, off) {
+  var hm = function (v, d) { v = String(v || '').slice(0, 5); return /^\d{2}:\d{2}$/.test(v) ? v : d; };
+  return '<div class="extra-row' + (off ? ' off' : '') + '">' +
+    '<b>Extra</b>' +
+    '<select aria-label="RDV extra ce jour-là" onchange="this.closest(\'.extra-row\').classList.toggle(\'off\', this.value === \'off\')">' +
+      '<option value="range"' + (off ? '' : ' selected') + '>Plage</option><option value="off"' + (off ? ' selected' : '') + '>Pas d\'extra ce jour-là</option></select>' +
+    '<button class="btn btn-ghost" style="padding:2px 8px;font-size:12px;margin-left:auto" onclick="removeExtraRow(this)" aria-label="Retirer le réglage extra">✕</button>' +
+    '<span class="extra-times">dès <input type="time" value="' + hm(from, '07:00') + '" aria-label="Extra dès"> jusqu\'à <input type="time" value="' + hm(to, '21:00') + '" aria-label="Extra jusqu\'à"></span>' +
+    '</div>';
+}
+function addExtraRow(btn) {
+  var box = btn.closest('.day-breaks');
+  var hint = box.querySelector('.extra-hint'); if (hint) hint.remove();
+  box.insertAdjacentHTML('beforeend', extraRowHtml(null, null, false));
+  btn.remove();
+}
+function removeExtraRow(btn) {
+  var box = btn.closest('.day-breaks');
+  btn.closest('.extra-row').remove();
+  box.insertAdjacentHTML('beforeend', '<span class="extra-hint">Extra : plage générale du salon (Réglages › Calendrier)</span>');
+  box.querySelector('.day-break-btns').insertAdjacentHTML('beforeend', '<button class="btn btn-soft extra-add-btn" style="padding:4px 10px;font-size:12.5px" onclick="addExtraRow(this)">+ Extra (ex : tôt le matin)</button>');
+}
+
 function addBreakRow(btn) {
   var container = btn.closest('.day-breaks');
   var row = document.createElement('div');
@@ -5850,7 +5888,7 @@ function addBreakRow(btn) {
     '<span class="to">à</span>' +
     '<input type="time" value="13:00">' +
     '<button class="btn btn-ghost" style="padding:2px 8px;font-size:12px" onclick="this.closest(\'.break-row\').remove()">✕</button>';
-  container.insertBefore(row, btn);
+  container.insertBefore(row, container.querySelector('.day-break-btns'));
 }
 
 function renderStatsTab(b) {
@@ -6806,13 +6844,22 @@ function saveSchedule(id) {
   if (dayRows.length !== 7) { toast('Les 7 jours du planning sont requis : aucune modification enregistrée', true); return; }
   var schedules = Array.prototype.map.call(dayRows, function (row) {
     var times = row.querySelector('.day-row-times').querySelectorAll('input[type="time"]');
-    return {
+    var out = {
       weekday: Number(row.dataset.day),
       active: row.querySelector('.switch').classList.contains('on'),
       start_time: times[0].value,
       end_time: times[1].value
     };
+    var xr = row.querySelector('.extra-row');
+    if (xr) {
+      if (xr.querySelector('select').value === 'off') out.extra_off = true;
+      else { var xt = xr.querySelectorAll('input[type="time"]'); out.extra_from = xt[0].value; out.extra_to = xt[1].value; }
+    }
+    return out;
   });
+  if (schedules.some(function (x) { return x.extra_from !== undefined && (!x.extra_from || !x.extra_to || x.extra_from >= x.extra_to || x.extra_from < '06:00'); })) {
+    toast('RDV extra : vérifiez la plage (dès 6:00 au plus tôt, début avant la fin)', true); return;
+  }
   var breaks = [];
   Array.prototype.forEach.call(box.querySelectorAll('.day-row'), function (row) {
     var weekday = Number(row.dataset.day);
@@ -7713,8 +7760,11 @@ function pdBarberDay(b, dateStr) {
   var wd = new Date(dateStr + 'T12:00:00').getDay();
   var s = b.schedules.filter(function (x) { return x.active && Number(x.weekday) === wd; })[0];
   if (!s) return null;
+  // RDV extra réglés pour ce coiffeur ce jour-là (Coiffeurs > Horaires) : 'off', [début, fin], ou null (plage du salon).
+  var xEnd = s.extra_to ? (String(s.extra_to).slice(0, 5) === '23:59' ? 24 * 60 : pdMin(s.extra_to)) : 0;
   return {
     start: pdMin(s.start_time), end: pdMin(s.end_time),
+    xw: s.extra_off ? 'off' : (s.extra_from && s.extra_to ? [pdMin(s.extra_from), xEnd] : null),
     breaks: (b.breaks || []).filter(function (x) { return x.active !== 0 && Number(x.weekday) === wd; })
       .map(function (x) { return [pdMin(x.start_time), pdMin(x.end_time)]; })
   };
@@ -7796,6 +7846,11 @@ function posteDayHtml(dateStr, opts) {
   lo = lo.map(function (m) { return Math.max(xw ? Math.min(m, xw[0]) : 6 * 60, m - PD_EXTRA_MARGIN); });
   hi = hi.map(function (m) { return Math.min(xw ? Math.max(m, xw[1]) : 24 * 60, m + PD_EXTRA_MARGIN); });
   if (xw) { lo.push(xw[0]); hi.push(xw[1]); }
+  // Plage extra propre à un coiffeur affiché (ex. dès 7:00 le mercredi) : la grille s'étend jusque-là.
+  [myId].concat(team.map(function (t) { return t.id; })).forEach(function (id) {
+    var d = id && pdBarberDay((pdBarbers() || []).find(function (x) { return x.id === id; }), dateStr);
+    if (d && Array.isArray(d.xw)) { lo.push(d.xw[0]); hi.push(d.xw[1]); }
+  });
   items.forEach(function (it) { lo.push(it.start); hi.push(it.end); });
   var R0 = Math.floor(Math.min.apply(null, lo) / 60) * 60, R1 = Math.ceil(Math.max.apply(null, hi) / 60) * 60;
   if (R1 - R0 < 4 * 60) R1 = R0 + 4 * 60;
@@ -7927,7 +7982,7 @@ function posteDayHtml(dateStr, opts) {
     if (bd && !offWhy) bd.breaks.forEach(function (bk) {
       var bh = Math.max(14, Math.round((bk[1] - bk[0]) * PX) - 3);
       inner += '<div class="pd-break" style="top:' + Math.round((bk[0] - R0) * PX) + 'px;height:' + bh + 'px">Pause' +
-        (bh >= 24 && pdCanExtra(b, isMe) && !isPastDay(dateStr) && !rdvIsSalonClosed(dateStr) ? '<button type="button" class="pd-extra-btn" onclick="event.stopPropagation();pdExtraAdd(\'' + dateStr + '\',\'' + b.id + '\',\'' + pdHM(bk[0]) + '\')" title="RDV extra pendant la pause">+ Extra' + (bh >= 40 ? ' pendant la pause' : '') + '</button>' : '') + '</div>';
+        (bh >= 24 && bd.xw !== 'off' && pdCanExtra(b, isMe) && !isPastDay(dateStr) && !rdvIsSalonClosed(dateStr) ? '<button type="button" class="pd-extra-btn" onclick="event.stopPropagation();pdExtraAdd(\'' + dateStr + '\',\'' + b.id + '\',\'' + pdHM(bk[0]) + '\')" title="RDV extra pendant la pause">+ Extra' + (bh >= 40 ? ' pendant la pause' : '') + '</button>' : '') + '</div>';
     });
     if (!offWhy && !walkDay) inner += pdExtraZonesHtml(b, bd, dateStr, R0, R1, PX, isMe);
     (isMe ? free : freeSpansOf(b.id)).forEach(function (f) {
@@ -8301,7 +8356,8 @@ function pdExtraAdd(dateStr, barberId, hm) { pdPrefTime = hm; openPosteAddAppoin
 function pdExtraZonesHtml(b, bd, dateStr, R0, R1, PX, isMe) {
   if (!bd || isPastDay(dateStr) || rdvIsSalonClosed(dateStr)) return '';
   var can = pdCanExtra(b, isMe), out = '';
-  var xw = pdExtraWindowMin();
+  if (bd.xw === 'off') return '';
+  var xw = Array.isArray(bd.xw) ? bd.xw : pdExtraWindowMin();
   var zLo = Math.max(R0, xw ? xw[0] : R0), zHi = Math.min(R1, xw ? xw[1] : R1);
   var btn = function (label, hm) {
     return can ? '<button type="button" class="pd-extra-btn" onclick="event.stopPropagation();pdExtraAdd(\'' + dateStr + '\',\'' + b.id + '\',\'' + hm + '\')" title="RDV extra (hors horaires) pour ' + esc(b.name) + '">+ Extra ' + label + '</button>' : '';
