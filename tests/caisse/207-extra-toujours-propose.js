@@ -27,6 +27,8 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
     check('après 19:00 : 19:00 à 19:30 (fin à 20:00 au plus tard)', times(r, 'after') === '19:00 19:15 19:30', times(r, 'after'));
     check('avant 9:30 : 8:00 à 9:00', times(r, 'before') === '08:00 08:15 08:30 08:45 09:00', times(r, 'before'));
     check('pause 13:00 – 14:00 : sans déborder sur le RDV de 14:00', times(r, 'pause') === '13:00 13:15 13:30', times(r, 'pause'));
+    const labels = [...new Set(r.body.slots.map((x) => x.label))].join(' | ');
+    check('titres avec les vraies heures du coiffeur', labels === 'Avant 9:30 | Pause 13:00 – 14:00 | Après 19:00', labels);
     check('coiffeur pour lui-même : mêmes heures', JSON.stringify((await xs(H1)).body.slots) === JSON.stringify(r.body.slots));
     check('client (sans connexion) : refusé', (await xs({ 'X-Salon-Slug': 'test' })).status === 401);
     for (const s of r.body.slots) { const c = await api('GET', `/api/appointments/force-check?barber_id=b1&date=${D}&time=${s.time}&service_id=sv1`); if (!(c.body.ok && c.body.extra && !c.body.overlaps.length)) check('heure proposée acceptée : ' + s.time, false, JSON.stringify(c.body)); }
@@ -55,6 +57,8 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
         await at(null);
         const vis = async () => page.$$eval('.extra-chip', (l) => l.filter((x) => x.offsetParent).map((x) => x.dataset.xt).join(' '));
         check(name + ' : « + Ajouter un RDV » sans heure propose les extras', /19:00 19:15 19:30/.test(await vis()), await vis());
+        const ttl = await page.$$eval('.extra-grp-t', (l) => l.map((x) => x.textContent).join(' | '));
+        check(name + ' : titres « Avant 9:30 », « Pause… », « Après 19:00 »', ttl === 'Avant 9:30 | Pause 13:00 – 14:00 | Après 19:00', ttl);
         await page.click('.extra-chip[data-xt="19:15"]'); await page.waitForTimeout(700);
         check(name + ' : heure choisie, confirmation demandée', await page.isVisible('.force-extra-box') && await page.isDisabled('.force-go') && await page.$eval('.extra-chip.sel', (x) => x.dataset.xt) === '19:15');
         if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-' + name.replace(/ /g, '') + '.png' });
@@ -68,7 +72,7 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
       let p = await b.newPage({ viewport: { width: 1400, height: 1000 }, colorScheme: 'dark' }); p.on('pageerror', (e) => errs.push(e.message));
       await p.goto(BASE + '/dashboard.html?salon=test'); await p.waitForTimeout(1200); await p.fill('#pw', 'adminpw'); await p.evaluate(() => doLogin()); await p.waitForTimeout(3000);
       await run('dashboard', 'aa', p, ([d, t]) => openAdminAddAppointment(d, 'b1', t));
-      for (const [name, file] of [['caisse', 'caisse.html'], ['Mon poste', 'poste.html']]) {
+      for (const [name, file] of [['page Agenda', 'agenda.html'], ['caisse', 'caisse.html'], ['Mon poste', 'poste.html']]) {
         p = await b.newPage({ viewport: { width: 1200, height: 1000 } }); p.on('pageerror', (e) => errs.push(name + ' ' + e.message));
         await p.goto(BASE + '/' + file + '?salon=test'); await p.waitForTimeout(1200);
         if (file === 'poste.html') { const c = await p.$('[data-id="b1"], [data-barber="b1"]'); if (c) await c.click().catch(() => {}); await p.waitForTimeout(400); }

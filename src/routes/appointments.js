@@ -1331,7 +1331,12 @@ async function extraSlots(barberId, date, durationMin, rdvSettings) {
     const kind = br ? 'pause' : t < open ? 'before' : t + durationMin > close ? 'after' : null;
     if (!kind) return;
     const from = br ? timeToMinutes(br.start_time) : kind === 'before' ? open : close;
-    if ((t - from) % step === 0 || !freeSet.has(t - 5)) slots.push({ time: minutesToTime(t), kind });
+    if ((t - from) % step === 0 || !freeSet.has(t - 5)) {
+      // Titre avec les vraies heures du coiffeur ce jour-là : « Avant 9:30 », « Pause 12:00 – 13:30 », « Après 19:00 ».
+      const h = (v) => String(v).slice(0, 5).replace(/^0/, '');
+      slots.push({ time: minutesToTime(t), kind,
+        label: br ? 'Pause ' + h(br.start_time) + ' – ' + h(br.end_time) : kind === 'before' ? 'Avant ' + h(sch.start_time) : 'Après ' + h(sch.end_time) });
+    }
   });
   if (slots.length) return { slots, reason: null };
   const hm = (m) => (m >= 24 * 60 ? 'minuit' : minutesToTime(m).replace(/^0/, ''));
