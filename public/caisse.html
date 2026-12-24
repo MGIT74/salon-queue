@@ -1008,6 +1008,8 @@
   /* --- Remise en caisse --- */
   .pay-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   .pay-row2 .pay-split-btn { margin-top: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; line-height: 1.2; white-space: nowrap; padding: 12px 8px; }
+  .pay-row2.credit-only { grid-template-columns: 1fr; }
+  .pay-row2.credit-only .pay-discount-btn { display: none; }
   .pay-discount-btn.on { background: rgba(52,199,89,.16); color: var(--green); }
   .ticket-discount { margin: 6px 0 0; }
   .ticket-discount .td-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(52,199,89,.12); border: 1px solid rgba(52,199,89,.35); }
@@ -6334,10 +6336,15 @@ function discountLabel(d) {
 var DISCOUNT_SCOPE_LABELS = { all: 'sur le ticket', services: 'sur les prestations', line: 'sur une ligne' };
 var DISCOUNT_REASONS = ['Client fidèle', 'Geste commercial', 'Retard / attente', 'Famille / ami'];
 
+function ticketCreditOnly() { return ticket.length > 0 && ticket.every(function (l) { return !!l.credit_barber_id; }); }
 function renderDiscountBox(plan) {
   var box = document.getElementById('ticket-discount');
   var btn = document.getElementById('pay-discount');
-  if (btn) btn.classList.toggle('on', !!(ticketDiscount && plan.total > 0));
+  if (btn) {
+    btn.classList.toggle('on', !!(ticketDiscount && plan.total > 0));
+    // Ticket fait uniquement de recharges de crédit coiffeur : jamais de remise, donc pas de bouton.
+    btn.parentNode.classList.toggle('credit-only', ticketCreditOnly());
+  }
   if (!box) return;
   if (!ticketDiscount || !(plan.total > 0)) { box.style.display = 'none'; box.innerHTML = ''; return; }
   var who = allBarbers.find(function (b) { return b.id === activeBarberId; });
@@ -6357,6 +6364,7 @@ function removeTicketDiscount() {
 
 function openDiscountModal() {
   if (!ticket.length) return;
+  if (ticketCreditOnly()) { toast('Pas de remise sur une recharge de crédit coiffeur.', true); return; }
   if (document.getElementById('gift-checkbox') && document.getElementById('gift-checkbox').checked) { toast('Pas de remise sur une carte cadeau.', true); return; }
   var lineIdx = ticket.findIndex(function (l) { return l.discount_line; });
   var st = ticketDiscount ? { mode: ticketDiscount.mode, value: ticketDiscount.value, scope: ticketDiscount.scope, reason: ticketDiscount.reason, line: lineIdx }
@@ -6376,6 +6384,7 @@ function openDiscountModal() {
     '<div class="dm-label">Motif (obligatoire)</div>' +
     '<div class="dm-chips" id="dm-reasons">' + DISCOUNT_REASONS.map(function (r) { return '<button type="button" data-reason="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '<button type="button" data-reason="__other">Autre…</button></div>' +
     '<input id="dm-other" class="modal-input" maxlength="100" placeholder="Précisez le motif" style="display:none;margin-bottom:12px">' +
+    (ticket.some(function (l) { return l.credit_barber_id; }) ? '<div class="hint" style="margin-bottom:10px">La recharge de crédit coiffeur n\'est jamais remisée.</div>' : '') +
     '<div class="dm-recap" id="dm-recap"></div>' +
     '<div id="dm-admin" style="display:none;margin-bottom:12px"><div class="dm-label" id="dm-admin-label"></div><input id="dm-admin-pw" class="modal-input" type="password" autocomplete="off" placeholder="Mot de passe admin"></div>' +
     '<button type="button" class="btn btn-primary" id="dm-apply" style="width:100%;padding:14px;font-size:16px">Appliquer la remise</button>'
