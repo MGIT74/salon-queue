@@ -2674,3 +2674,113 @@ function loyaltyCardsRowsHtml(cards) {
     return rows;
   }).join('');
 }
+
+/* ===== Agenda : décaler un RDV de 5 min en le glissant (page Agenda, caisse, Mon poste, admin) =====
+   Souris / stylet : cliquer et glisser le bloc. Doigt : maintenir une demi-seconde (le bloc se soulève), puis glisser ;
+   un toucher court ouvre toujours la fiche, un balayage fait toujours défiler l'agenda. Le bloc s'arrête à 5 min, sa nouvelle
+   heure s'écrit en direct, son ancienne place reste en pointillés. Utilise PD_NUDGE_MIN, pdHM et pdNudge de la page. */
+var PD_HOLD_MS = 450;
+function pdNudgeDragInit(viewId) {
+  var drag = null;
+  function view() { return document.getElementById(viewId); }
+  function hoursNode(bl) { var t = bl.querySelector('.t'); return t && t.firstChild && t.firstChild.nodeType === 3 ? t.firstChild : null; }
+  function lift(d) {
+    d.lifted = true; d.bl.classList.add('dragging');
+    d.ghost = document.createElement('div'); d.ghost.className = 'pd-ghost';
+    d.ghost.style.cssText = 'top:' + d.bl.offsetTop + 'px;left:' + d.bl.offsetLeft + 'px;width:' + d.bl.offsetWidth + 'px;height:' + d.bl.offsetHeight + 'px';
+    d.bl.parentNode.insertBefore(d.ghost, d.bl);
+    d.hours = hoursNode(d.bl); d.hoursTxt = d.hours ? d.hours.nodeValue : '';
+  }
+  function paint(d, off) {
+    var dir = off <= -d.step / 2 ? -1 : off >= d.step / 2 ? 1 : 0;
+    d.bl.style.transform = 'translateY(' + off + 'px)';
+    if (dir === d.dir) return;
+    d.dir = dir;
+    d.bl.setAttribute('data-to', dir ? (dir < 0 ? '−' : '+') + PD_NUDGE_MIN + ' min' : '');
+    if (d.hours) d.hours.nodeValue = dir ? pdHM(d.start + dir * PD_NUDGE_MIN) + ' – ' + pdHM(d.end + dir * PD_NUDGE_MIN) : d.hoursTxt;
+  }
+  // Remet le bloc comme avant (geste annulé, ou relâché sans décalage).
+  function drop(d) {
+    clearTimeout(d.timer);
+    if (!d.lifted) return;
+    d.bl.classList.remove('dragging'); d.bl.removeAttribute('data-to'); d.bl.style.transform = '';
+    if (d.hours) d.hours.nodeValue = d.hoursTxt;
+    if (d.ghost) d.ghost.remove();
+  }
+  function cancel(e) { if (drag && (!e || e.pointerId === drag.pid)) { drop(drag); drag = null; } }
+  document.addEventListener('pointerdown', function (e) {
+    var v = view(); if (!v || !v.contains(e.target)) return;
+    if (drag) { cancel(); return; }   // deuxième doigt : on annule
+    var bl = e.target.closest('.pd-block.can-nudge');
+    if (!bl || (e.button !== undefined && e.button !== 0)) return;
+    var grid = v.querySelector('.pd-grid'), px = Number(grid && grid.getAttribute('data-px')) || 1, touch = e.pointerType === 'touch';
+    var d = drag = { bl: bl, id: bl.getAttribute('data-id'), x: e.clientX, y: e.clientY, step: PD_NUDGE_MIN * px, up: bl.getAttribute('data-up') === '1',
+      down: bl.getAttribute('data-down') === '1', start: Number(bl.getAttribute('data-start')), end: Number(bl.getAttribute('data-end')), touch: touch, pid: e.pointerId, dir: 0, lifted: false };
+    if (touch) d.timer = setTimeout(function () {
+      if (drag !== d) return;
+      lift(d);
+      if (navigator.vibrate) { try { navigator.vibrate(15); } catch (x) {} }
+    }, PD_HOLD_MS);
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    var d = drag;
+    if (!d || e.pointerId !== d.pid) return;
+    var dy = e.clientY - d.y;
+    if (!d.lifted) {
+      // Le doigt bouge avant la demi-seconde : il fait défiler l'agenda.
+      if (d.touch) { if (Math.abs(dy) > 10 || Math.abs(e.clientX - d.x) > 10) cancel(e); return; }
+      if (Math.abs(dy) < 6) return;
+      lift(d);
+    }
+    e.preventDefault();
+    paint(d, Math.max(d.up ? -d.step : 0, Math.min(d.down ? d.step : 0, dy)));
+  }, { capture: true, passive: false });
+  document.addEventListener('pointerup', function (e) {
+    var d = drag;
+    if (!d || e.pointerId !== d.pid) return;
+    drag = null;
+    clearTimeout(d.timer);
+    if (!d.lifted) return;   // simple toucher : la fiche s'ouvre
+    // Après un glisser ou un maintien : pas d'ouverture de la fiche.
+    d.bl.dataset.noClick = '1';
+    setTimeout(function () { delete d.bl.dataset.noClick; }, 400);
+    if (!d.dir) { drop(d); return; }
+    d.bl.classList.remove('dragging'); d.bl.removeAttribute('data-to');
+    d.bl.style.transform = 'translateY(' + (d.dir * d.step) + 'px)';
+    if (d.ghost) d.ghost.remove();
+    pdNudge(d.id, d.dir * PD_NUDGE_MIN);
+  }, true);
+  document.addEventListener('pointercancel', cancel, true);
+  document.addEventListener('click', function (e) {
+    var bl = e.target.closest && e.target.closest('.pd-block');
+    if (bl && bl.dataset.noClick) { delete bl.dataset.noClick; e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  var v0 = view();
+  if (v0) {
+    // Bloc soulevé au doigt : l'agenda ne défile plus tant qu'on le tient (écouteur posé d'avance, nécessaire sur iPad).
+    v0.addEventListener('touchmove', function (e) { if (drag && drag.lifted && e.cancelable) e.preventDefault(); }, { passive: false });
+    // Le maintien ne doit pas ouvrir le menu du navigateur sur un RDV.
+    v0.addEventListener('contextmenu', function (e) { if (drag && drag.touch) e.preventDefault(); });
+  }
+}
+/** Fiche du RDV : « Avancer à 18:15 » / « Reculer à 18:25 » (mêmes places libres que le glisser, vues dans l'agenda du jour). */
+function pdNudgeButtonsSync(a) {
+  var box = document.getElementById('ad-nudge-row');
+  if (!box) return;
+  var room = a && a.status === 'confirmed' && a.nudge_room && a.nudge_room.at === a.scheduled_at ? a.nudge_room : null, h = '';
+  if (room) {
+    var s = pdMin(a.scheduled_at.slice(11, 16)), ct = a.client_time ? a.client_time.slice(11, 16) : '';
+    [[room.up, -1, 'Avancer'], [room.down, 1, 'Reculer']].forEach(function (x) {
+      var to = pdHM(s + x[1] * PD_NUDGE_MIN);
+      if (x[0] && to !== ct) h += '<button type="button" class="btn btn-soft" style="flex:1" onclick="pdNudgeFromDrawer(' + (x[1] * PD_NUDGE_MIN) + ')">' + x[2] + ' à ' + to + '</button>';   // retour à l'heure du client : bouton « Remettre »
+    });
+  }
+  box.innerHTML = h; box.style.display = h ? 'flex' : 'none';
+}
+function pdNudgeFromDrawer(minutes) {
+  var a = adAppt;
+  if (!a) return;
+  closeApptDrawer();
+  calApptById[a.id] = a;
+  pdNudge(a.id, minutes);
+}

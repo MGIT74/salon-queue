@@ -98,7 +98,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=65">
+<link rel="stylesheet" href="/app.css?v=66">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 480px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -554,43 +554,7 @@
   .pd-block.is-next { box-shadow: 0 0 0 2px var(--fill), 0 0 0 4px var(--blue); z-index: 2; }
   .pd-block.pd-hit { box-shadow: 0 0 0 2px var(--fill), 0 0 0 4px #ffd60a; z-index: 3; }
   .pd-block.pd-dim { opacity: .4; }
-  /* Décaler de 5 min : flèches au survol, le bloc suit la souris (5 min max), bandeau « Revenir en arrière » */
-  .pd-block.can-nudge { cursor: grab; }
-  .pd-block.dragging { cursor: grabbing; z-index: 6; box-shadow: 0 8px 22px rgba(0,0,0,.35), 0 0 0 2px #fff; transition: none; }
-  .pd-block.dragging[data-to]:not([data-to=""])::after { content: '→ ' attr(data-to); position: absolute; right: 40px; bottom: 5px; z-index: 5; background: #fff; color: #111; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 99px; }
-  /* Flèches « 5 min » dans une bande à droite du bloc (▲ en haut, ▼ en bas) : elles ne recouvrent plus jamais l'heure,
-     le nom ou la prestation - le texte s'arrête avant la bande. Bloc court : les deux flèches côte à côte. */
-  .pd-nudges { position: absolute; top: 0; right: 0; bottom: 0; width: 32px; display: none; flex-direction: column; justify-content: space-between; align-items: center; padding: 4px 0; box-sizing: border-box; background: rgba(0,0,0,.26); border-radius: 0 9px 9px 0; z-index: 4; }
-  .pd-nudges.only-up { justify-content: flex-start; }
-  .pd-nudges.only-down { justify-content: flex-end; }
-  .pd-nudge { display: flex; align-items: center; justify-content: center; width: 24px; height: 26px; max-height: calc(50% - 3px); min-height: 12px; border-radius: 7px; background: rgba(255,255,255,.94); color: #111; cursor: pointer; touch-action: none; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-  .pd-nudges.only-up .pd-nudge, .pd-nudges.only-down .pd-nudge { max-height: calc(100% - 4px); }
-  .pd-nudge svg { width: 13px; height: 13px; flex-shrink: 0; }
-  .pd-nudge:hover { background: #ffd60a; }
-  .pd-block:not(.tall) .pd-nudges { flex-direction: row; justify-content: center; gap: 3px; padding: 0 4px; width: auto; }
-  .pd-block:not(.tall) .pd-nudge { height: calc(100% - 6px); max-height: 30px; }
-  .pd-block.narrow .pd-nudges { width: 24px; }
-  .pd-block.narrow:not(.tall) .pd-nudges { width: auto; padding: 0 2px; gap: 2px; }
-  .pd-block.narrow .pd-nudge { width: 18px; }
-  .pd-block.can-nudge:hover .pd-nudges, .pd-block.dragging .pd-nudges { display: flex; }
-  /* Bande visible : le texte et les étiquettes de droite lui laissent la place. */
-  .pd-block.can-nudge:hover, .pd-block.can-nudge.dragging { padding-right: 38px; }
-  .pd-block.can-nudge:not(.tall):hover, .pd-block.can-nudge:not(.tall).dragging { padding-right: 66px; }
-  .pd-block.can-nudge.narrow:hover, .pd-block.can-nudge.narrow.dragging { padding-right: 28px !important; }
-  .pd-block.can-nudge.tall:hover .l, .pd-block.can-nudge.tall.dragging .l { right: 40px; }
-  .pd-block.can-nudge:hover .pd-forced-tag, .pd-block.can-nudge.dragging .pd-forced-tag { right: 38px; }
-  @media (hover: none) {
-    .pd-block.can-nudge .pd-nudges { display: flex; background: rgba(0,0,0,.18); }
-    .pd-block.can-nudge { padding-right: 40px; }
-    .pd-block.can-nudge:not(.tall) { padding-right: 70px; }
-    .pd-block.can-nudge.narrow { padding-right: 28px !important; }
-    .pd-block.can-nudge .pd-nudges { width: 36px; }
-    .pd-block.can-nudge:not(.tall) .pd-nudges, .pd-block.can-nudge.narrow:not(.tall) .pd-nudges { width: auto; }
-    .pd-block.can-nudge .pd-nudge { width: 28px; height: 40px; background: rgba(255,255,255,.88); }
-    .pd-block.can-nudge.narrow .pd-nudge { width: 20px; }
-    .pd-block.can-nudge.tall .l { right: 42px; }
-    .pd-block.can-nudge .pd-forced-tag { right: 40px; }
-  }
+  /* Décaler de 5 min : glisser le bloc (styles dans app.css) */
   .pd-block.nudged { box-shadow: 0 0 0 2px var(--fill), 0 0 0 4px #30d158; z-index: 3; }
   .pd-block .pd-moved { font-style: normal; display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 99px; background: #fff; color: #111; font-size: 10px; font-weight: 800; line-height: 1.45; vertical-align: 1px; }
   .pd-block.forced { box-shadow: inset 0 0 0 2.5px #ff9f0a; }
@@ -865,6 +829,7 @@
       <button class="btn btn-soft" style="flex:1;color:var(--red)" onclick="adCancel()">Annuler le RDV</button>
       <!-- Décalé de 5 min depuis l'agenda : remettre à l'heure réservée par le client. -->
       <button class="btn btn-soft" id="ad-restore-time" style="flex:1 1 100%;display:none" onclick="adRestoreClientTime()"></button>
+      <div id="ad-nudge-row"></div>
     </div>
     <div class="appt-drawer-section" id="ad-info"></div>
     <div class="appt-drawer-section" id="ad-edit-section" style="display:none">
@@ -942,7 +907,7 @@
   </button>
 </div>
 
-<script src="/app.js?v=81"></script>
+<script src="/app.js?v=82"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
@@ -2173,9 +2138,10 @@ function posteDayHtml(dateStr, opts) {
       // Ce qu'il faut préparer : une étiquette par élément (couleur du menu) ; bloc trop petit : des points.
       var cats = catItemsOf(a), roomy = h >= 46 && !narrow;
       var room = nudgeRoom(it), canNudge = room[0] || room[1];
+      a.nudge_room = { at: a.scheduled_at, up: room[0], down: room[1] };   // fiche : « Avancer à » / « Reculer à »
       inner += '<button type="button" class="pd-block st-' + it.st + (isNext ? ' is-next' : '') + (narrow ? ' narrow' : '') + (h >= 46 ? ' tall' : '') +
         (canNudge ? ' can-nudge' : '') + (pdNudgeFlash === a.id ? ' nudged' : '') + (forced ? ' forced' : '') + (a.extra_by ? ' extra' : '') + '" data-id="' + esc(a.id) + '" ' +
-        (canNudge ? 'data-up="' + (room[0] ? 1 : 0) + '" data-down="' + (room[1] ? 1 : 0) + '" data-start="' + it.start + '" ' : '') +
+        (canNudge ? 'data-up="' + (room[0] ? 1 : 0) + '" data-down="' + (room[1] ? 1 : 0) + '" data-start="' + it.start + '" data-end="' + it.end + '" ' : '') +
         'data-q="' + esc(normText([a.client_name, a.email, a.phone].join(' ')) + ' ' + String(a.phone || '').replace(/\D/g, '')) + '" ' +
         'style="top:' + Math.round((it.start - R0) * PX) + 'px;height:' + h + 'px;' + pdLaneCss(it) + '--c:' + color + ';--fg:' + fg + '" ' +
         'title="' + esc(pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? ' (heure du client : ' + a.client_time.slice(11, 16) + ')' : '') + ' — ' + a.client_name + ' — ' + (cats.length ? cats.map(function (c) { return c.name; }).join(' + ') : (a.service_name || '')) + ' — ' + b.name) + '" ' +
@@ -2185,11 +2151,7 @@ function posteDayHtml(dateStr, opts) {
         (label && !narrow ? '<span class="l">' + label + '</span>' : '') +
         // RDV forcé : étiquette « ⚠ Forcé » + la partie qui chevauche le RDV suivant hachurée en orange.
         (forced ? '<span class="pd-forced-tag" title="RDV forcé par ' + esc(a.forced_by) + ' : il chevauche un autre RDV">⚠' + (narrow ? '' : ' Forcé') + '</span>' + pdForcedHatchHtml(it, items) : '') +
-        // Décaler de 5 min : flèches au survol (toucher sur tablette), ou glisser le bloc.
-        // Bande à droite du bloc : ▲ en haut (avancer), ▼ en bas (reculer) ; jamais par-dessus le texte.
-        (canNudge ? '<span class="pd-nudges ' + (room[0] && room[1] ? 'both' : room[0] ? 'only-up' : 'only-down') + '">' +
-          (room[0] ? '<span class="pd-nudge up" data-dir="-1" role="button" aria-label="Avancer de 5 min (' + pdHM(it.start - PD_NUDGE_MIN) + ')" title="Avancer de 5 min (' + pdHM(it.start - PD_NUDGE_MIN) + ')">' + PD_CHEVRON_UP + '</span>' : '') +
-          (room[1] ? '<span class="pd-nudge down" data-dir="1" role="button" aria-label="Reculer de 5 min (' + pdHM(it.start + PD_NUDGE_MIN) + ')" title="Reculer de 5 min (' + pdHM(it.start + PD_NUDGE_MIN) + ')">' + PD_CHEVRON_DOWN + '</span>' : '') + '</span>' : '') + '</button>';
+        '</button>';
     });
     if (offWhy || walkDay) inner += '<div class="pd-col-off">' + (offWhy ? esc(offWhy.charAt(0).toUpperCase() + offWhy.slice(1)) : 'En « sans RDV » ce jour-là') + '</div>';
     else if (!items.some(function (it) { return it.barberId === b.id; }) && !isMe) inner += '<div class="pd-col-off">Aucun RDV</div>';
@@ -2314,57 +2276,8 @@ function pdNudge(id, minutes, undo) {
     .catch(function (e) { toast(e.message, true); renderCalDay(); })
     .then(function () { pdNudgeBusy = false; });
 }
-// Glisser (souris / stylet sur le bloc ; doigt sur les flèches ▲ ▼) et toucher les flèches.
-(function () {
-  var drag = null;
-  function view() { return document.getElementById('cal-day-view'); }
-  document.addEventListener('pointerdown', function (e) {
-    var v = view(); if (!v || !v.contains(e.target)) return;
-    var bl = e.target.closest('.pd-block.can-nudge');
-    if (!bl || (e.button !== undefined && e.button !== 0)) return;
-    var handle = e.target.closest('.pd-nudge');
-    if (e.pointerType === 'touch' && !handle) return;   // au doigt, le bloc fait défiler l'agenda ; on glisse par les flèches
-    var px = Number((v.querySelector('.pd-grid') || {}).getAttribute ? v.querySelector('.pd-grid').getAttribute('data-px') : 1) || 1;
-    drag = { bl: bl, id: bl.getAttribute('data-id'), y: e.clientY, px: px, up: bl.getAttribute('data-up') === '1', down: bl.getAttribute('data-down') === '1',
-      start: Number(bl.getAttribute('data-start')), moved: false, handle: handle, pid: e.pointerId, dir: 0 };
-    if (handle) { e.preventDefault(); try { handle.setPointerCapture(e.pointerId); } catch (x) {} }
-  }, true);
-  document.addEventListener('pointermove', function (e) {
-    if (!drag || e.pointerId !== drag.pid) return;
-    var dy = e.clientY - drag.y, step = PD_NUDGE_MIN * drag.px;
-    if (!drag.moved && Math.abs(dy) < 6) return;
-    if (!drag.moved) { drag.moved = true; drag.bl.classList.add('dragging'); }
-    e.preventDefault();
-    var max = drag.down ? step : 0, min = drag.up ? -step : 0;
-    var off = Math.max(min, Math.min(max, dy));
-    drag.dir = off <= -step / 2 ? -1 : off >= step / 2 ? 1 : 0;
-    drag.bl.style.transform = 'translateY(' + off + 'px)';
-    drag.bl.setAttribute('data-to', drag.dir ? pdHM(drag.start + drag.dir * PD_NUDGE_MIN) : '');
-  }, { capture: true, passive: false });
-  function end(e) {
-    if (!drag || (e && e.pointerId !== drag.pid)) return;
-    var d = drag; drag = null;
-    if (!d.moved) {
-      // Simple toucher d'une flèche : décale tout de suite.
-      if (d.handle) { d.bl.dataset.noClick = '1'; pdNudge(d.id, Number(d.handle.getAttribute('data-dir')) * PD_NUDGE_MIN); }
-      return;
-    }
-    d.bl.dataset.noClick = '1';
-    d.bl.classList.remove('dragging'); d.bl.removeAttribute('data-to');
-    if (d.dir) { d.bl.style.transform = 'translateY(' + (d.dir * PD_NUDGE_MIN * d.px) + 'px)'; pdNudge(d.id, d.dir * PD_NUDGE_MIN); }
-    else d.bl.style.transform = '';
-  }
-  document.addEventListener('pointerup', end, true);
-  document.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.pid) { drag.bl.classList.remove('dragging'); drag.bl.style.transform = ''; drag = null; } }, true);
-  // Après un glisser ou un toucher de flèche : pas d'ouverture du tiroir.
-  document.addEventListener('click', function (e) {
-    var bl = e.target.closest && e.target.closest('.pd-block');
-    if (bl && bl.dataset.noClick) { delete bl.dataset.noClick; e.stopPropagation(); e.preventDefault(); }
-  }, true);
-})();
+pdNudgeDragInit('cal-day-view');   // glisser (souris) ou maintenir puis glisser (doigt) : voir app.js
 
-var PD_CHEVRON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
-var PD_CHEVRON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 var PD_GRIP_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 /** Ordre des colonnes choisi sur cet appareil (glisser les noms) ; les coiffeurs pas encore placés gardent l'ordre habituel, à la fin. */
 function pdOrderKey() { return 'poste_day_order_' + (typeof SALON_SLUG !== 'undefined' ? SALON_SLUG : '') + '_' + (me ? me.id : ''); }
@@ -3564,6 +3477,7 @@ function openApptDrawer(a) {
   // Les coordonnées restent modifiables même avant l'entrée du RDV dans la file.
   document.getElementById('ad-edit-btn').style.display = a.status !== 'cancelled' ? 'flex' : 'none';
   document.getElementById('ad-actions').style.display = adIsUpcoming(a) ? 'flex' : 'none';
+  pdNudgeButtonsSync(a);
   var rt = document.getElementById('ad-restore-time');
   rt.style.display = a.client_time ? '' : 'none';
   if (a.client_time) rt.textContent = '↩ Remettre à l\'heure du client (' + a.client_time.slice(11, 16) + ')';
