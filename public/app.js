@@ -2449,6 +2449,17 @@ function staffForceHtml(p) {
       '<button type="button" class="force-other" style="display:none">Changer l\'heure…</button>' +
     '</div></div>';
 }
+/**
+ * Heure à choisir d'office quand l'équipe touche l'agenda : l'heure touchée si elle est libre ; sinon, touchée au milieu ou en
+ * bas d'un trou où la prestation tient (ex. trou de 25 min libéré en décalant un RDV de 5 min), l'heure libre dont le RDV
+ * couvrirait l'endroit touché. '' si rien ne tient là (c'est seulement dans ce cas que « Forcer » est proposé).
+ */
+function staffFitTime(slots, want, durationMin) {
+  if (!want) return '';
+  var m = function (t) { return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); }, w = m(want), best = '';
+  (slots || []).forEach(function (x) { var t = m(x.time); if (t === w || (t < w && w < t + (Number(durationMin) || 0))) best = x.time; });
+  return best;
+}
 function staffForceInit(o) {
   var w = o.overlay.querySelector('#' + o.prefix + '-force');
   if (!w) return { reset: function () {}, hide: function () {} };
@@ -2556,13 +2567,14 @@ function staffForceInit(o) {
     o.api('/api/appointments/availability?all=1&date=' + p.date + '&service_id=' + encodeURIComponent(p.service_id || '') +
       '&barber_id=' + encodeURIComponent(p.barber_id) + '&extras=' + (p.extras || []).join(','), { actingAs: p.barber_id })
       .then(function (r) {
-        if (my !== freeSeq || (r.slots || []).some(function (x) { return x.time === dt; })) return;   // libre : pas de « Forcer »
+        if (my !== freeSeq || staffFitTime(r.slots, dt, r.duration_min)) return;   // la prestation tient là : pas de « Forcer »
+        var hasFree = (r.slots || []).length > 0;
         return o.api('/api/appointments/force-check?barber_id=' + encodeURIComponent(p.barber_id) + '&date=' + p.date + '&time=' + dt +
           '&service_id=' + encodeURIComponent(p.service_id || '') + '&extras=' + (p.extras || []).join(','), { actingAs: p.barber_id })
           .then(function (c) {
             if (my !== freeSeq || !c) return;
             if (!c.ok) {   // heure touchée impossible (trop tard, pas d'extra ce jour-là...) : on dit pourquoi au lieu de ne rien afficher
-              if (c.error) { var n = document.createElement('div'); n.className = 'force-err extra-refus'; n.textContent = dt + ' : ' + c.error; w.parentNode.insertBefore(n, xl); refus = n; }
+              if (c.error && !(hasFree && /déjà passée/.test(c.error))) { var n = document.createElement('div'); n.className = 'force-err extra-refus'; n.textContent = dt + ' : ' + c.error; w.parentNode.insertBefore(n, xl); refus = n; }
               return;
             }
             // Heure touchée en dehors des horaires (zone « + Extra », pause) : « RDV extra », panneau ouvert d'office.
