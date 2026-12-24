@@ -98,6 +98,15 @@ const L = (name, price, orig, extra) => Object.assign({ item_type: 'service', it
     for (const dg of '1111') await p.click('#keypad [data-k="' + dg + '"]').catch(() => {});
     await p.waitForTimeout(2500);
     const setTicket = (lines) => p.evaluate((ls) => { activeBarberId = 'b1'; ticket = ls; ticketQueueId = null; ticketGroup = []; ticketMode = null; ticketDiscount = null; renderTicket(); }, lines);
+    const CR = L('Crédit produits · Alice', 3000, null, { item_type: 'product', credit_barber_id: 'b1' });
+    await setTicket([CR]);
+    check('recharge de crédit seule : pas de bouton « Remise », « Espèces + CB » reste', !(await p.isVisible('#pay-discount')) && await p.isVisible('#pay-partage') && await p.isEnabled('#pay-partage'));
+    await p.waitForTimeout(500); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
+    await p.evaluate(() => openDiscountModal());
+    check('recharge seule : la fenêtre de remise ne s\'ouvre pas', !(await p.$('#dm-apply')));
+    await setTicket([CR, L('Coupe', 2000)]);
+    const mix = await p.evaluate(() => { const r = discountPlan({ mode: 'pct', value: 10, scope: 'all', reason: 'x' }); return r.per[0] === 0 && r.total === 200; });
+    check('recharge + coupe : bouton visible, seule la coupe est remisée', mix && await p.isVisible('#pay-discount'));
     await setTicket([L('Coupe + barbe', 2200), L('Cire coiffante', 1200, null, { item_type: 'product' })]);
     check('bouton « Remise » actif avec un ticket', await p.isEnabled('#pay-discount'));
     await p.waitForTimeout(300);
