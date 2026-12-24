@@ -2452,6 +2452,57 @@ function staffForceHtml(p) {
 function staffForceInit(o) {
   var w = o.overlay.querySelector('#' + o.prefix + '-force');
   if (!w) return { reset: function () {}, hide: function () {} };
+  // Heures possibles hors horaires (RDV extra), toujours proposées sous les créneaux, peu importe comment la fenêtre a été ouverte.
+  var xl = document.createElement('div'); xl.className = 'extra-list'; xl.style.display = 'none';
+  w.parentNode.insertBefore(xl, w);
+  var xSeq = 0, XK = [['before', 'Avant l\'ouverture'], ['pause', 'Pendant la pause'], ['after', 'Après la fermeture']], XMAX = 6;
+  function loadExtras() {
+    xl.style.display = 'none'; xl.innerHTML = '';
+    var p = o.params(), my = ++xSeq;
+    if (!p.barber_id) return;
+    o.api('/api/appointments/extra-slots?barber_id=' + encodeURIComponent(p.barber_id) + '&date=' + p.date + '&service_id=' + encodeURIComponent(p.service_id || '') +
+      '&extras=' + (p.extras || []).join(','), { actingAs: p.barber_id })
+      .then(function (r) {
+        if (my !== xSeq) return;
+        var all = r.slots || [];
+        if (!all.length) {
+          // Rien de possible : on dit pourquoi, sauf s'il reste des créneaux normaux (l'extra n'est alors pas utile).
+          if (r.reason && !r.has_normal) { xl.innerHTML = '<div class="extra-none">' + esc(r.reason) + '</div>'; xl.style.display = ''; }
+          return;
+        }
+        var groups = XK.map(function (k) {
+          var l = all.filter(function (x) { return x.kind === k[0]; });
+          if (!l.length) return '';
+          // Les heures les plus proches des horaires d'abord visibles ; le reste derrière « + N heures ».
+          var hidden = Math.max(0, l.length - XMAX);
+          return '<div class="extra-grp"><span class="extra-grp-t">' + k[1] + '</span><div class="extra-chips">' + l.map(function (x, i) {
+            var more = hidden && (k[0] === 'before' ? i < hidden : i >= XMAX);
+            return '<button type="button" class="extra-chip' + (more ? ' more' : '') + '" data-xt="' + x.time + '">' + x.time + '</button>';
+          }).join('') + (hidden ? '<button type="button" class="extra-more">+ ' + hidden + ' heure' + (hidden > 1 ? 's' : '') + '</button>' : '') + '</div></div>';
+        }).join('');
+        xl.innerHTML = '<button type="button" class="extra-head" aria-expanded="' + (!r.has_normal) + '">+ RDV extra <span>hors horaires, équipe seulement</span><i aria-hidden="true">›</i></button>' +
+          '<div class="extra-body"' + (r.has_normal ? ' style="display:none"' : '') + '>' + groups + '</div>';
+        xl.style.display = ''; markExtra();
+      })
+      .catch(function () {});
+  }
+  function markExtra() {
+    // Liste visible : la ligne « + RDV extra à HH:MM » ferait doublon avec l'heure sélectionnée dans la liste.
+    w.classList.toggle('with-list', forceExtra && xl.style.display !== 'none' && !!xl.querySelector('.extra-chip'));
+    xl.querySelectorAll('.extra-chip').forEach(function (c) { c.classList.toggle('sel', panel.style.display !== 'none' && w.style.display !== 'none' && c.getAttribute('data-xt') === tin.value); });
+  }
+  xl.onclick = function (e) {
+    var b = e.target.closest ? e.target.closest('button') : null;
+    if (!b) return;
+    if (b.classList.contains('extra-head')) {
+      var body = xl.querySelector('.extra-body'), show = body.style.display === 'none';
+      body.style.display = show ? '' : 'none'; b.setAttribute('aria-expanded', String(show)); return;
+    }
+    if (b.classList.contains('extra-more')) { b.parentNode.classList.add('all'); b.remove(); return; }
+    freeSeq++;   // l'heure choisie ici passe avant celle touchée dans l'agenda
+    forceAt = b.getAttribute('data-xt'); forceExtra = true; tin.value = forceAt;
+    w.style.display = ''; panel.style.display = 'none'; link.onclick(); markExtra();
+  };
   var link = w.querySelector('.force-link'), panel = w.querySelector('.force-panel'), tin = w.querySelector('.force-time'),
     res = w.querySelector('.force-res'), ack = w.querySelector('.force-ack'), box = ack.querySelector('input'), go = w.querySelector('.force-go');
   var seq = 0, cur = null, curExtra = null;
@@ -2495,9 +2546,10 @@ function staffForceInit(o) {
   //  - heure libre et assez longue -> elle est simplement sélectionnée (pas besoin de forcer) ;
   //  - heure déjà occupée par un RDV, hors horaires, pause... -> rien à forcer ;
   //  - « + Ajouter un RDV » sans heure touchée -> pas de « Forcer ».
-  var forceAt = '', forceExtra = false, freeSeq = 0;
+  var forceAt = '', forceExtra = false, freeSeq = 0, refus = null;
+  function dropRefus() { if (refus) { refus.remove(); refus = null; } }
   function loadFree() {
-    forceAt = ''; forceExtra = false; w.style.display = 'none'; w.classList.remove('force-wrap-extra');
+    forceAt = ''; forceExtra = false; w.style.display = 'none'; w.classList.remove('force-wrap-extra', 'with-list'); dropRefus();
     var dt = (o.defaultTime && o.defaultTime()) || '', p = o.params();
     if (!dt || !p.barber_id) return;
     var my = ++freeSeq;
@@ -2508,9 +2560,13 @@ function staffForceInit(o) {
         return o.api('/api/appointments/force-check?barber_id=' + encodeURIComponent(p.barber_id) + '&date=' + p.date + '&time=' + dt +
           '&service_id=' + encodeURIComponent(p.service_id || '') + '&extras=' + (p.extras || []).join(','), { actingAs: p.barber_id })
           .then(function (c) {
-            if (my !== freeSeq || !c || !c.ok) return;
+            if (my !== freeSeq || !c) return;
+            if (!c.ok) {   // heure touchée impossible (trop tard, pas d'extra ce jour-là...) : on dit pourquoi au lieu de ne rien afficher
+              if (c.error) { var n = document.createElement('div'); n.className = 'force-err extra-refus'; n.textContent = dt + ' : ' + c.error; w.parentNode.insertBefore(n, xl); refus = n; }
+              return;
+            }
             // Heure touchée en dehors des horaires (zone « + Extra », pause) : « RDV extra », panneau ouvert d'office.
-            if (c.extra) { forceAt = dt; forceExtra = true; paintLink(); w.style.display = ''; if (panel.style.display === 'none') link.onclick(); return; }
+            if (c.extra) { forceAt = dt; forceExtra = true; paintLink(); w.style.display = ''; if (panel.style.display === 'none') link.onclick(); markExtra(); return; }
             var ov = c.overlaps || [];
             // Espace libre trop court : ça déborde sur un RDV qui commence APRÈS l'heure touchée (aucun RDV en cours à cette heure).
             if (!ov.length || ov.some(function (x) { return x.time <= dt; })) return;
@@ -2537,12 +2593,12 @@ function staffForceInit(o) {
     setTimeout(function () { try { panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }, 60);
   };
   other.onclick = function () { other.style.display = 'none'; row.style.display = ''; try { tin.focus(); } catch (e) {} };
-  tin.onchange = check;
+  tin.onchange = function () { check(); markExtra(); };
   box.onchange = function () { go.disabled = !box.checked; };
   go.onclick = function () { if (cur && box.checked) o.onForce(cur, curExtra); };
   return {
-    reset: function () { w.style.display = ''; panel.style.display = 'none'; tin.value = ''; row.style.display = ''; other.style.display = 'none'; clearResult(); loadFree(); },
-    hide: function () { freeSeq++; w.style.display = 'none'; }
+    reset: function () { w.style.display = ''; panel.style.display = 'none'; tin.value = ''; row.style.display = ''; other.style.display = 'none'; clearResult(); loadFree(); loadExtras(); },
+    hide: function () { freeSeq++; xSeq++; dropRefus(); w.style.display = 'none'; xl.style.display = 'none'; }
   };
 }
 // Ligne du tiroir d'un RDV extra (hors horaires, ajouté par l'équipe).

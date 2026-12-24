@@ -944,6 +944,25 @@ body .tfx > button { transition: color .25s ease, transform .1s ease; }
 .force-extra-box .force-wt { display: block; color: #6c3fd6; margin-bottom: 2px; }
 [data-theme="dark"] .force-extra-box .force-wt { color: #b897ff; }
 .btn.force-go.force-go-extra { background: #8e5cf7; color: #fff; }
+/* Heures possibles hors horaires (RDV extra), sous les créneaux */
+.extra-list { margin-top: 10px; border: 1.5px dashed #8e5cf7; border-radius: 14px; background: rgba(142,92,247,.08); padding: 4px 12px; }
+.extra-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; background: none; border: 0; padding: 0; font: inherit; font-size: 14px; font-weight: 700; color: #6c3fd6; cursor: pointer; text-align: left; }
+.extra-head span { font-weight: 500; font-size: 12.5px; color: var(--grey); }
+.extra-head i { margin-left: auto; font-style: normal; font-size: 18px; transition: transform .15s; }
+.extra-head[aria-expanded="true"] i { transform: rotate(90deg); }
+[data-theme="dark"] .extra-head { color: #b897ff; }
+.extra-body { padding-bottom: 8px; }
+.extra-grp { margin-bottom: 8px; }
+.extra-grp-t { display: block; font-size: 12.5px; color: var(--grey); margin-bottom: 6px; }
+.extra-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.extra-chip, .extra-more { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(142,92,247,.55); background: var(--card, transparent); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.extra-chip.more { display: none; }
+.extra-chips.all .extra-chip.more { display: inline-block; }
+.extra-more { border-style: dashed; background: none; color: #6c3fd6; font-size: 13.5px; }
+[data-theme="dark"] .extra-more { color: #b897ff; }
+.extra-chip.sel { background: #8e5cf7; border-color: #8e5cf7; color: #fff; }
+.extra-none { padding: 10px 0; font-size: 13.5px; line-height: 1.45; color: var(--grey); }
+.extra-refus { margin-top: 10px; }
 .forced-info.extra-info { background: rgba(142,92,247,.13); }
 .forced-info.extra-info .fi-ic { background: #8e5cf7; color: #fff; }
 .forced-info.extra-info b { color: #6c3fd6; } [data-theme="dark"] .forced-info.extra-info b { color: #b897ff; }
@@ -974,3 +993,5 @@ body .tfx > button { transition: color .25s ease, transform .1s ease; }
 .acct-mini { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: rgba(52,199,89,.16); color: #1e7e34; vertical-align: 1px; }
 :root[data-theme="dark"] .acct-mini { color: #30d158; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .acct-mini { color: #30d158; } }
+
+.force-wrap-extra.with-list .force-link { display: none; }

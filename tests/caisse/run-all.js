@@ -226,6 +226,7 @@ const suite = [
   ['203-rdv-extra.js', false, ['exit']],
   ['205-extra-par-coiffeur.js', false, ['exit']],
   ['206-z-par-coiffeur-realisateur.js', false, ['exit']],
+  ['207-extra-toujours-propose.js', false, ['exit']],
   ['204-supplement-nom-long-paye-avance.js', false, ['exit']],
 ];
 
