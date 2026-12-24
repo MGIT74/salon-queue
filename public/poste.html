@@ -942,7 +942,7 @@
   </button>
 </div>
 
-<script src="/app.js?v=78"></script>
+<script src="/app.js?v=79"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
@@ -1954,6 +1954,9 @@ function pdColAdd(ev, dateStr, barberId) {
     var step = rdvSlotStepMin > 0 ? rdvSlotStepMin : 15;
     var m = r0 + Math.max(0, ev.clientY - col.getBoundingClientRect().top) / px;
     m = Math.floor(m / step) * step;
+    // Bloc « Libre » : jamais avant le début du trou (l'arrondi pouvait tomber dans le RDV d'avant).
+    var f0 = Number(ev.currentTarget.getAttribute && ev.currentTarget.getAttribute('data-f0'));
+    if (f0) m = Math.max(m, Math.ceil(f0 / 5) * 5);
     pdPrefTime = pdHM(m);
   }
   openPosteAddAppointment(dateStr, barberId);
@@ -2158,7 +2161,7 @@ function posteDayHtml(dateStr, opts) {
     if (!offWhy && !walkDay) inner += pdExtraZonesHtml(b, bd, dateStr, R0, R1, PX, isMe);
     (isMe ? free : freeSpansOf(b.id)).forEach(function (f) {
       var h = Math.max(12, Math.round((f[1] - f[0]) * PX) - 3);
-      inner += '<button type="button" class="pd-free' + (h >= 44 ? ' tall' : '') + (h < 20 ? ' tiny' : '') + '" style="top:' + Math.round((f[0] - R0) * PX) + 'px;height:' + h + 'px" onclick="event.stopPropagation();pdColAdd(event, \'' + dateStr + '\',\'' + b.id + '\')" title="Ajouter un RDV pour ' + esc(b.name) + '">Libre · ' + pdDur(f[1] - f[0]) + '<b>+ Ajouter</b></button>';
+      inner += '<button type="button" class="pd-free' + (h >= 44 ? ' tall' : '') + (h < 20 ? ' tiny' : '') + '" data-f0="' + f[0] + '" style="top:' + Math.round((f[0] - R0) * PX) + 'px;height:' + h + 'px" onclick="event.stopPropagation();pdColAdd(event, \'' + dateStr + '\',\'' + b.id + '\')" title="Ajouter un RDV pour ' + esc(b.name) + '">Libre · ' + pdDur(f[1] - f[0]) + '<b>+ Ajouter</b></button>';
     });
     pdLayout(items.filter(function (it) { return it.barberId === b.id; })).forEach(function (it) {
       var h = Math.max(16, Math.round(it.dur * PX) - 3), a = it.a;
@@ -3376,6 +3379,7 @@ function openPosteAddAppointment(dateStr, barberId) {
         // Heure touchée dans l'agenda (ou déjà choisie) : libre pour cette prestation -> déjà sélectionnée, bouton
         // « Continuer à HH:MM » (les autres heures restent proposées) ; pas libre -> le créneau libre le plus proche (avant ou après) est seulement entouré.
         var want = state.time || prefTime;
+        want = staffFitTime(r.slots, want, r.duration_min) || want;   // touché n'importe où dans un trou où la prestation tient
         var exact = want ? r.slots.some(function (x) { return x.time === want; }) : false;
         var nx = overlay.querySelector('#pa-dt-next');
         if (exact) {
