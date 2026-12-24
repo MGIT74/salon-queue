@@ -74,7 +74,7 @@ const call = async (method, p, body, h) => { const r = await fetch(BASE + p, { m
   check('admin et caisse : heure touchée libre déjà sélectionnée, « Continuer à HH:MM » (comme Mon poste)', [d, c].every((h) => /AllHours = !!prefTime;/.test(h) && h.includes("nx.textContent = 'Continuer à ' + want;") && /-dt-next/.test(h) && h.includes('.aa-slot.pref:not(.sel)')));
   check('« Aucun créneau » : toute la largeur + durée', fs.readFileSync(path.join(__dirname, '../../public/app.css'), 'utf8').includes('.aa-slots > .hint') && p.includes("(r.duration_min ? ' pour ' + formatMinutes(r.duration_min) : '')"));
   check('pages clients : pas de « Forcer »', ['rdv.html', 'compte.html', 'kiosk.html'].every((f) => !read(f).includes('staffForce')));
-  check('tiroir : « RDV forcé par … » ; agenda du poste : contour, ⚠ Forcé, hachures', app.includes('forcedInfoHtml(a)') && p.includes("(a.forced_by ? ' forced' : '')") && /function pdForcedHatchHtml\(it, items\)/.test(p));
+  check('tiroir : « RDV forcé par … » ; agenda du poste : contour, ⚠ Forcé, hachures', app.includes('forcedInfoHtml(a)') && p.includes("(forced ? ' forced' : '')") && /function pdForcedHatchHtml\(it, items\)/.test(p));
   await pool.end();
   console.log(`\n${pass} OK, ${fail} ECHEC`);
   process.exit(fail ? 1 : 0);

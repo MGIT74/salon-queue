@@ -995,3 +995,15 @@ body .tfx > button { transition: color .25s ease, transform .1s ease; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .acct-mini { color: #30d158; } }
 
 .force-wrap-extra.with-list .force-link { display: none; }
+
+/* « Décaler de 5 min pour faire de la place » (Ajouter un RDV, équipe) */
+.nudge-list { margin-top: 10px; border: 1.5px solid rgba(48,209,88,.55); border-radius: 14px; background: rgba(48,209,88,.09); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.nudge-h { font-size: 14px; font-weight: 700; color: var(--ink); }
+.nudge-h span { font-weight: 500; font-size: 12.5px; color: var(--grey); margin-left: 4px; }
+.nudge-opt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; border-radius: 12px; border: 1px solid rgba(48,209,88,.6); background: var(--card, transparent); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nudge-opt b { font-size: 15px; white-space: nowrap; }
+.nudge-opt span { font-size: 13.5px; color: var(--grey); }
+.nudge-opt i { margin-left: auto; font-style: normal; font-size: 18px; color: var(--grey); }
+.nudge-opt.more { display: none; }
+.nudge-list.all .nudge-opt.more { display: flex; }
+.nudge-more { min-height: 40px; background: none; border: 0; color: var(--blue); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }

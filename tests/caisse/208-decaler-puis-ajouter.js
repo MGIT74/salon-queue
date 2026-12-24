@@ -21,7 +21,7 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
   try {
     const exe = execSync('ls -d /opt/pw-browsers/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1').toString().trim();
     const b = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
-    for (const [name, file, px, step] of [['caisse', 'caisse.html', 'pa', 15], ['caisse', 'caisse.html', 'pa', 5], ['Mon poste', 'poste.html', 'pa', 10], ['dashboard', 'dashboard.html', 'aa', 15]]) {
+    for (const [name, file, px, step] of [['caisse', 'caisse.html', 'pa', 15], ['caisse', 'caisse.html', 'pa', 5], ['page Agenda', 'agenda.html', 'pa', 15], ['Mon poste', 'poste.html', 'pa', 10], ['dashboard', 'dashboard.html', 'aa', 15]]) {
       setStep(step); reset();
       const p = await b.newPage({ viewport: { width: 1300, height: 1000 } }); p.on('pageerror', (e) => errs.push(name + ' ' + e.message));
       await p.goto(BASE + '/' + file + '?salon=test'); await p.waitForTimeout(1200);
@@ -29,7 +29,7 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
       else {
         for (const d of '1111') await p.click('#keypad [data-k="' + d + '"]').catch(() => {});
         await p.waitForTimeout(2500);
-        await p.evaluate((f) => { if (f === 'caisse.html') doSwitchCaisseTab('agenda'); else gotoAgenda(); }, file);
+        await p.evaluate((f) => { if (f === 'poste.html') gotoAgenda(); else doSwitchCaisseTab('agenda'); }, file);
       }
       await p.waitForTimeout(1500); await p.evaluate((d) => pdShowDay(d), D); await p.waitForTimeout(1800);
       const lbl = name + ' (pas ' + step + ' min)';

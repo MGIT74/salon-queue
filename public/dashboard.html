@@ -56,7 +56,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=64">
+<link rel="stylesheet" href="/app.css?v=65">
 <style>
   .wrap { max-width: none; margin: 0; padding: clamp(16px,1.8vw,28px); }
 
@@ -3409,7 +3409,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=79"></script>
+<script src="/app.js?v=80"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/daterange.js?v=4"></script>
@@ -8008,12 +8008,14 @@ function posteDayHtml(dateStr, opts) {
       var h = Math.max(16, Math.round(it.dur * PX) - 3), a = it.a;
       var isNext = nextIt && it.id === nextIt.id;
       var label = it.st === 'absent' ? 'Absent' : it.st === 'done' ? 'Terminé' : it.st === 'inprogress' ? 'En cours' : isNext ? 'Prochain' : '';
+      var forced = !!a.forced_by && pdStillForced(it, items, bd);
+      if (a.forced_by) a.forced_now = forced;   // tiroir : « ne chevauche plus aucun RDV »
       var narrow = it.lanes > 1;
       // Ce qu'il faut préparer : une étiquette par élément (couleur du menu) ; bloc trop petit : des points.
       var cats = catItemsOf(a), roomy = h >= 46 && !narrow;
       var room = nudgeRoom(it), canNudge = room[0] || room[1];
       inner += '<button type="button" class="pd-block st-' + it.st + (isNext ? ' is-next' : '') + (narrow ? ' narrow' : '') + (h >= 46 ? ' tall' : '') +
-        (canNudge ? ' can-nudge' : '') + (pdNudgeFlash === a.id ? ' nudged' : '') + (a.forced_by ? ' forced' : '') + (a.extra_by ? ' extra' : '') + '" data-id="' + esc(a.id) + '" ' +
+        (canNudge ? ' can-nudge' : '') + (pdNudgeFlash === a.id ? ' nudged' : '') + (forced ? ' forced' : '') + (a.extra_by ? ' extra' : '') + '" data-id="' + esc(a.id) + '" ' +
         (canNudge ? 'data-up="' + (room[0] ? 1 : 0) + '" data-down="' + (room[1] ? 1 : 0) + '" data-start="' + it.start + '" ' : '') +
         'data-q="' + esc(normText([a.client_name, a.email, a.phone].join(' ')) + ' ' + String(a.phone || '').replace(/\D/g, '')) + '" ' +
         'style="top:' + Math.round((it.start - R0) * PX) + 'px;height:' + h + 'px;' + pdLaneCss(it) + '--c:' + color + ';--fg:' + fg + '" ' +
@@ -8023,7 +8025,7 @@ function posteDayHtml(dateStr, opts) {
         (roomy ? catChipsHtml(cats).replace('cat-chips', h < 80 ? 'cat-chips one' : 'cat-chips') : !narrow ? catDotsHtml(cats) : '') +
         (label && !narrow ? '<span class="l">' + label + '</span>' : '') +
         // RDV forcé : étiquette « ⚠ Forcé » + la partie qui chevauche le RDV suivant hachurée en orange.
-        (a.forced_by ? '<span class="pd-forced-tag" title="RDV forcé par ' + esc(a.forced_by) + ' : il chevauche un autre RDV">⚠' + (narrow ? '' : ' Forcé') + '</span>' + pdForcedHatchHtml(it, items) : '') +
+        (forced ? '<span class="pd-forced-tag" title="RDV forcé par ' + esc(a.forced_by) + ' : il chevauche un autre RDV">⚠' + (narrow ? '' : ' Forcé') + '</span>' + pdForcedHatchHtml(it, items) : '') +
         // Décaler de 5 min : flèches au survol (toucher sur tablette), ou glisser le bloc.
         // Bande à droite du bloc : ▲ en haut (avancer), ▼ en bas (reculer) ; jamais par-dessus le texte.
         (canNudge ? '<span class="pd-nudges ' + (room[0] && room[1] ? 'both' : room[0] ? 'only-up' : 'only-down') + '">' +
@@ -8123,6 +8125,10 @@ function adRestoreClientTime() {
   closeApptDrawer();
   calApptById[a.id] = a;
   pdNudge(a.id, diff, true);
+}
+// Un RDV forcé garde son étiquette tant qu'il chevauche vraiment un RDV, une pause ou la fin de journée (un décalage peut tout régler).
+function pdStillForced(it, items, bd) {
+  return !!pdForcedHatchHtml(it, items) || !!(bd && (it.start < bd.start || it.end > bd.end || bd.breaks.some(function (k) { return it.start < k[1] && it.end > k[0]; })));
 }
 // Partie d'un RDV forcé qui chevauche un autre RDV du même coiffeur (hachures orange, en bas du bloc).
 function pdForcedHatchHtml(it, items) {
@@ -9481,7 +9487,8 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
   var aaForce = staffForceInit({ overlay: overlay, prefix: 'aa', api: api,
     params: function () { return { barber_id: state.barberId, date: dateStr, service_id: state.serviceId, extras: state.extraIds }; },
     defaultTime: function () { return prefTime || ''; },   // heure touchée dans l'agenda (Forcer le RDV à HH:MM)
-    onForce: function (t, ex) { state.time = t; state.force = true; state.extra = !!ex; state.slotBarber = null; overlay.querySelectorAll('#aa-slots .aa-slot').forEach(function (c) { c.classList.remove('sel'); }); aaGoStep('products'); } });
+    onNudge: function (t, moves) { state.time = t; state.force = false; state.extra = false; state.nudges = moves; state.slotBarber = null; overlay.querySelectorAll('#aa-slots .aa-slot').forEach(function (c) { c.classList.remove('sel'); }); aaGoStep('products'); },
+    onForce: function (t, ex) { state.time = t; state.nudges = null; state.force = true; state.extra = !!ex; state.slotBarber = null; overlay.querySelectorAll('#aa-slots .aa-slot').forEach(function (c) { c.classList.remove('sel'); }); aaGoStep('products'); } });
 
   // Clic sur la ligne d'un coiffeur précis dans le planning : on sait déjà qui, après le client on passe
   // directement à la prestation - exactement le principe déjà en place sur la Caisse.
@@ -9507,7 +9514,7 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
       var s = aaOffer('services').find(function (x) { return x.id === state.serviceId; });
       var exN = aaOffer('extras').filter(function (x) { return state.extraIds.indexOf(String(x.id)) !== -1; }).map(function (x) { return x.name; });
       var bName = state.barberId === '' ? anyBarberLabel(rdvBarbers, state.slotBarber) : ((rdvBarbers.find(function (x) { return String(x.id) === String(state.barberId); }) || {}).name || '');
-      overlay.querySelector('#aa-contact-summary').textContent = (state.extra ? 'RDV extra — ' : state.force ? '⚠ RDV forcé — ' : '') + when + ' à ' + state.time + ' — ' + (s ? s.name : svcLabel('', exN)) + (bName ? ' · ' + bName : '');
+      overlay.querySelector('#aa-contact-summary').textContent = (state.extra ? 'RDV extra — ' : state.force ? '⚠ RDV forcé — ' : state.nudges ? 'Décalé de 5 min : ' + nudgeMovesLabel(state.nudges) + ' — ' : '') + when + ' à ' + state.time + ' — ' + (s ? s.name : svcLabel('', exN)) + (bName ? ' · ' + bName : '');
     }
   };
 
@@ -9646,7 +9653,7 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
     var toggleEl = overlay.querySelector('#aa-half-toggle');
     aaRenderDtBarbers();
     toggleEl.style.display = 'none';
-    state.force = false; state.extra = false; aaForce.reset();
+    state.force = false; state.extra = false; state.nudges = null; aaForce.reset();
     if (!state.barberId) aaForce.hide();   // « Premier disponible » : on force seulement pour un coiffeur précis
     var offB = state.barberId && rdvBarbers.find(function (x) { return String(x.id) === String(state.barberId); });
     if (offB && barberOffOn(offB, dateStr)) { aaForce.hide(); slotsEl.innerHTML = barberOffSlotsHtml(offB, dateStr, false); return; }
@@ -9699,7 +9706,7 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
   }
 
   window.aaSelectSlot = function (el) {
-    state.time = el.dataset.time; state.force = false; state.extra = false;
+    state.time = el.dataset.time; state.force = false; state.extra = false; state.nudges = null;
     state.slotBarber = el.dataset.barber || null;   // « Premier disponible » : coiffeur retenu pour cette heure
     overlay.querySelectorAll('#aa-slots .aa-slot').forEach(function (c) { c.classList.remove('sel'); });
     el.classList.add('sel');
@@ -9724,12 +9731,13 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
         service_id: state.serviceId, barber_id: state.barberId || null, extras: state.extraIds,
         products: state.productIds.map(function (id) { return { id: id, quantity: 1 }; }),
         date: dateStr, time: state.time,
+        nudges: state.nudges ? state.nudges.map(function (m) { return { id: m.id, minutes: m.minutes }; }) : undefined,
         force: !!state.force, force_ack: !!state.force,   // RDV forcé : case « Je prends la responsabilité » cochée
         base_url: window.location.origin + '/rdv.html'
       }
     }).then(function (r) {
       _closeModal(overlay);
-      toast((state.extra ? 'RDV extra ajouté' : state.force ? '⚠ RDV forcé ajouté' : 'RDV ajouté') + (state.barberId === '' && r && r.barber_name ? ' avec ' + r.barber_name : ''));
+      toast((state.extra ? 'RDV extra ajouté' : state.force ? '⚠ RDV forcé ajouté' : state.nudges ? 'RDV ajouté · ' + nudgeMovesLabel(state.nudges) + ' (client non prévenu)' : 'RDV ajouté') + (state.barberId === '' && r && r.barber_name ? ' avec ' + r.barber_name : ''));
       return refreshQueue();
     }).then(function () {
       Object.keys(calMonthCache).forEach(function (k) { delete calMonthCache[k]; });

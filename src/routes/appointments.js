@@ -1491,6 +1491,7 @@ router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (r
   // barberAuth.js (le PIN est vérifié avec salon_id) - reste utile
   // pour le choix libre de l'admin.
   let durationMin, forced = false, extraInfo = null;
+  const moved = [];
   if (!barber_id) {
     const pick = chooseAnyBarber(await anyBarberCandidates(req.salon.id, cat, date, rdvSettings, () => ({ skipLead: true })), time);
     if (!pick) return res.status(409).json({ error: "Aucun coiffeur n'est libre à ce créneau" });
@@ -1503,6 +1504,27 @@ router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (r
     const offer = await offerFor(barber_id, cat);
     if (!offer.ok) return res.status(offer.status).json({ error: offer.error });
     durationMin = offer.durationMin;
+
+    // « Décaler Ahmed de 5 min » : les RDV voisins sont décalés en même temps que l'ajout (tout ou rien).
+    const nudges = Array.isArray(req.body.nudges) ? req.body.nudges : [];
+    if (nudges.length > 2) return res.status(400).json({ error: 'Deux RDV décalés au maximum' });
+    const undo = async () => { while (moved.length) { 
+      const m = moved.pop();
+      const [[f]] = await pool.query('SELECT promoted_queue_id FROM appointments WHERE id = ?', [m.appt.id]);
+      m.appt.promoted_queue_id = f ? f.promoted_queue_id : m.appt.promoted_queue_id;
+      await applyNudge(m, m.from, rdvSettings);
+    } };
+    for (const n of nudges) {
+      let c = await checkNudge(String((n && n.id) || ''), req.salon.id, Number(n && n.minutes), rdvSettings);
+      if (c.ok && (c.appt.barber_id !== barber_id || c.date !== date)) c = { ok: false, status: 409, error: 'Ce rendez-vous n\'est pas dans la même journée.' };
+      if (!c.ok) { await undo(); return res.status(c.status).json({ error: c.error }); }
+      await applyNudge(c, c.to, rdvSettings);
+      moved.push(c);
+    }
+    if (moved.length && !(await computeSlotsForBarber(barber_id, date, durationMin, rdvSettings, { skipLead: true, atTime: time })).length) {
+      await undo();
+      return res.status(409).json({ error: "Ce créneau n'est plus disponible, même en décalant" });
+    }
 
     // Admin exempté du délai minimum de réservation (rdv_min_lead_min) et
     // de la fenêtre max à l'avance (pas vérifiée ici du tout) - ce sont
@@ -1584,7 +1606,8 @@ router.post('/admin-create', requireAdminOrBarber, wrap(withBookingLock(async (r
   }
 
   const [[assigned]] = await pool.query('SELECT name FROM barbers WHERE id = ?', [barber_id]);
-  res.json({ ok: true, id, barber_id, barber_name: assigned ? assigned.name : null, forced, extra: !!extraBy });
+  res.json({ ok: true, id, barber_id, barber_name: assigned ? assigned.name : null, forced, extra: !!extraBy,
+    moved: moved.map((m) => ({ id: m.appt.id, client_name: m.appt.client_name, from: m.from, to: m.to })) });
 })));
 
 /**
@@ -1955,46 +1978,137 @@ router.put('/:id/reschedule', requireAdminOrBarber, wrap(withBookingLock(async (
  * c'est « Déplacer » (avec email). Sert aussi à « Revenir en arrière » (décalage inverse).
  */
 const NUDGE_MAX_MIN = 5;
-router.put('/:id/nudge', requireAdminOrBarber, wrap(withBookingLock(async (req, res) => {
-  const minutes = Number(req.body && req.body.minutes);
-  if (!Number.isInteger(minutes) || !minutes || Math.abs(minutes) > NUDGE_MAX_MIN) return res.status(400).json({ error: 'Décalage possible : 5 min avant ou après' });
+/** Vérifie qu'un RDV peut être décalé de `minutes` (±5 au total par rapport à l'heure du client, place libre). */
+async function checkNudge(apptId, salonId, minutes, rdvSettings) {
+  const no = (status, error) => ({ ok: false, status, error });
+  if (!Number.isInteger(minutes) || !minutes || Math.abs(minutes) > NUDGE_MAX_MIN) return no(400, 'Décalage possible : 5 min avant ou après');
   const [[appt]] = await pool.query(
     `SELECT a.*, s.duration_min, q.status AS queue_status FROM appointments a
      JOIN services s ON s.id = a.service_id LEFT JOIN queue q ON q.id = a.promoted_queue_id
-     WHERE a.id = ? AND a.salon_id = ?`, [req.params.id, req.salon.id]);
-  if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable' });
-  if (appt.status !== 'confirmed') return res.status(409).json({ error: 'Ce rendez-vous ne peut plus être décalé.' });
-  if (appt.queue_status && appt.queue_status !== 'waiting' && appt.queue_status !== 'cancelled') return res.status(409).json({ error: 'Ce rendez-vous a déjà commencé : il ne bouge plus.' });
-  if (appt.promoted_queue_id && await saleForPassage(pool, req.salon.id, appt.promoted_queue_id)) return res.status(409).json({ error: 'Rendez-vous encaissé : il ne bouge plus.' });
-  if (!appt.barber_id) return res.status(409).json({ error: 'Ce rendez-vous n\'a pas de coiffeur.' });
+     WHERE a.id = ? AND a.salon_id = ?`, [apptId, salonId]);
+  if (!appt) return no(404, 'Rendez-vous introuvable');
+  if (appt.status !== 'confirmed') return no(409, 'Ce rendez-vous ne peut plus être décalé.');
+  if (appt.queue_status && appt.queue_status !== 'waiting' && appt.queue_status !== 'cancelled') return no(409, 'Ce rendez-vous a déjà commencé : il ne bouge plus.');
+  if (appt.promoted_queue_id && await saleForPassage(pool, salonId, appt.promoted_queue_id)) return no(409, 'Rendez-vous encaissé : il ne bouge plus.');
+  if (!appt.barber_id) return no(409, 'Ce rendez-vous n\'a pas de coiffeur.');
   const [date, hm] = String(appt.scheduled_at).split(' ');
   const from = hm.slice(0, 5), t = timeToMinutes(from) + minutes;
-  if (t < 0 || t >= 24 * 60) return res.status(409).json({ error: 'Impossible de changer de jour.' });
+  if (t < 0 || t >= 24 * 60) return no(409, 'Impossible de changer de jour.');
   const to = minutesToTime(t);
   // 5 min AU TOTAL par rapport à l'heure réservée par le client (sinon on le décalerait de 15 min sans le prévenir).
   const clientHm = appt.client_time ? String(appt.client_time).split(' ')[1].slice(0, 5) : from;
   if (Math.abs(t - timeToMinutes(clientHm)) > NUDGE_MAX_MIN) {
-    return res.status(409).json({ error: 'Déjà décalé de 5 min par rapport à l\'heure du client (' + clientHm + ') : pour aller plus loin, utilisez « Déplacer » (le client est prévenu).' });
+    return no(409, 'Déjà décalé de 5 min par rapport à l\'heure du client (' + clientHm + ') : pour aller plus loin, utilisez « Déplacer » (le client est prévenu).');
   }
-  const rdvSettings = await getSettings(req.salon.id);
-  if (`${date} ${to}:00` <= nowParisDatetimeString(rdvSettings.timezone)) return res.status(409).json({ error: 'Cette heure est déjà passée.' });
+  if (`${date} ${to}:00` <= nowParisDatetimeString(rdvSettings.timezone)) return no(409, 'Cette heure est déjà passée.');
   const [extraLinks] = await pool.query(
     'SELECT e.id, e.name, e.duration_min FROM appointment_extras ae JOIN extras e ON e.id = ae.extra_id WHERE ae.appointment_id = ?', [appt.id]);
   const offer = await offerFor(appt.barber_id, {
     service: { id: appt.service_id, duration_min: appt.duration_min, price_cents: 0 },
     extras: extraLinks.map((e) => ({ id: e.id, name: e.name, duration_min: e.duration_min, price_cents: 0 }))
   });
-  if (!offer.ok) return res.status(offer.status).json({ error: offer.error });
+  if (!offer.ok) return no(offer.status, offer.error);
   const ok = await computeSlotsForBarber(appt.barber_id, date, offer.durationMin, rdvSettings,
     { skipLead: true, excludeAppointmentId: appt.id, atTime: to, ignoreBusyNow: true });
-  if (!ok.length) return res.status(409).json({ error: "Pas de place : l'heure " + to + ' est déjà prise (ou en dehors des horaires).' });
-  const [productLinks] = await pool.query('SELECT product_id, quantity FROM appointment_products WHERE appointment_id = ?', [appt.id]);
-  await applyMove(appt, date, to, appt.barber_id, rdvSettings, extraLinks.map((e) => e.id), productLinks.map((p) => ({ id: p.product_id, quantity: p.quantity })));
+  if (!ok.length) return no(409, "Pas de place : l'heure " + to + ' est déjà prise (ou en dehors des horaires).');
+  return { ok: true, appt, date, from, to, clientHm, extraIds: extraLinks.map((e) => e.id) };
+}
+/** Pose le RDV vérifié (checkNudge) à l'heure `to`. Pas d'email : 5 min, le client n'est pas dérangé. */
+async function applyNudge(c, to, rdvSettings) {
+  const [productLinks] = await pool.query('SELECT product_id, quantity FROM appointment_products WHERE appointment_id = ?', [c.appt.id]);
+  await applyMove(c.appt, c.date, to, c.appt.barber_id, rdvSettings, c.extraIds, productLinks.map((p) => ({ id: p.product_id, quantity: p.quantity })));
   // Garde l'heure du client tant que le RDV est décalé ; revenu à son heure : plus de marque.
-  const clientTime = to === clientHm ? null : date + ' ' + clientHm + ':00';
-  await pool.query('UPDATE appointments SET client_time = ? WHERE id = ?', [clientTime, appt.id]);
-  res.json({ ok: true, from, to, minutes, client_time: clientTime });   // pas d'email : 5 min, le client n'est pas dérangé
+  const clientTime = to === c.clientHm ? null : c.date + ' ' + c.clientHm + ':00';
+  await pool.query('UPDATE appointments SET client_time = ? WHERE id = ?', [clientTime, c.appt.id]);
+  return clientTime;
+}
+router.put('/:id/nudge', requireAdminOrBarber, wrap(withBookingLock(async (req, res) => {
+  const minutes = Number(req.body && req.body.minutes);
+  const rdvSettings = await getSettings(req.salon.id);
+  const c = await checkNudge(req.params.id, req.salon.id, minutes, rdvSettings);
+  if (!c.ok) return res.status(c.status).json({ error: c.error });
+  const clientTime = await applyNudge(c, c.to, rdvSettings);
+  res.json({ ok: true, from: c.from, to: c.to, minutes, client_time: clientTime });
 })));
+
+/**
+ * Trous trop courts de 5 min (10 en décalant les deux voisins) : quel(s) RDV décaler pour que la prestation tienne.
+ * RDV voisins à venir seulement, chacun de 5 min au plus par rapport à l'heure de son client.
+ * @returns [{ time, end, gap: [début, fin], moves: [{ id, client_name, from, to, minutes }] }]
+ */
+async function nudgeOptions(salonId, barberId, date, durationMin, rdvSettings) {
+  const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
+  const [[sch]] = await pool.query('SELECT start_time, end_time FROM barber_schedules WHERE barber_id = ? AND weekday = ? AND active = 1', [barberId, weekday]);
+  if (!sch) return [];
+  const bufferMin = Number(rdvSettings.rdv_buffer_min) || 0, K = NUDGE_MAX_MIN;
+  const [rows] = await pool.query(
+    `SELECT a.id, a.client_name, a.scheduled_at, COALESCE(MAX(bsp.duration_min), MAX(s.duration_min)) AS svc,
+            COALESCE(SUM(COALESCE(bep.duration_min, e.duration_min)), 0) AS ext, q.status AS queue_status, MAX(q.start_at) AS queue_start_at
+     FROM appointments a JOIN services s ON s.id = a.service_id
+     LEFT JOIN barber_service_prices bsp ON bsp.barber_id = a.barber_id AND bsp.service_id = a.service_id
+     LEFT JOIN appointment_extras ae ON ae.appointment_id = a.id LEFT JOIN extras e ON e.id = ae.extra_id
+     LEFT JOIN barber_extra_prices bep ON bep.barber_id = a.barber_id AND bep.extra_id = ae.extra_id
+     LEFT JOIN queue q ON q.id = a.promoted_queue_id
+     WHERE a.barber_id = ? AND a.status = 'confirmed' AND DATE(a.scheduled_at) = ? GROUP BY a.id`, [barberId, date]);
+  const busy = rows.filter((r) => r.queue_status !== 'cancelled' && !(r.queue_status === 'done' && r.queue_start_at)).map((r) => {
+    const s0 = timeToMinutes(String(r.scheduled_at).split(' ')[1].slice(0, 5));
+    return { id: r.id, name: r.client_name, s: s0, e: s0 + Number(r.svc) + Number(r.ext) + bufferMin };
+  });
+  const [breaks] = await pool.query('SELECT start_time, end_time FROM barber_breaks WHERE barber_id = ? AND weekday = ? AND active = 1', [barberId, weekday]);
+  breaks.forEach((b) => busy.push({ s: timeToMinutes(b.start_time), e: timeToMinutes(b.end_time) }));
+  (await verificationHolds(barberId, date, '')).forEach((r) => busy.push({ s: r[0], e: r[1] + bufferMin }));
+  busy.sort((x, y) => x.s - y.s);
+  const now = nowInParis(rdvSettings.timezone);
+  if (date < now.dateStr) return [];
+  const from0 = date === now.dateStr ? Math.max(timeToMinutes(sch.start_time), Math.ceil((now.minutes + 1) / 5) * 5) : timeToMinutes(sch.start_time);
+  const close = timeToMinutes(sch.end_time);
+  const gaps = [];
+  let cur = from0;
+  busy.concat([{ s: close, e: close }]).forEach((b) => { if (b.s > cur && b.s <= close) gaps.push([cur, b.s]); cur = Math.max(cur, b.e); });
+  const seen = {};
+  const can = async (b, minutes) => {
+    const k = b.id + ':' + minutes;
+    if (!(k in seen)) seen[k] = await checkNudge(b.id, salonId, minutes, rdvSettings);
+    return seen[k].ok ? { id: b.id, client_name: b.name, from: seen[k].from, to: seen[k].to, minutes } : null;
+  };
+  const out = [];
+  for (const [g0, g1] of gaps) {
+    const need = durationMin - (g1 - g0);
+    if (need <= 0 || need > 2 * K) continue;
+    const prev = busy.find((b) => b.id && b.e === g0), next = busy.find((b) => b.id && b.s === g1);
+    const tries = need <= K ? [[prev, null], [null, next]] : [[prev, next]];
+    for (const [p, n] of tries) {
+      if ((!p && !n) || (need > K && !(p && n))) continue;
+      const t = p ? g0 - K : g0, end = t + durationMin;
+      // Un autre RDV forcé au même endroit gênerait encore : on vérifie avec les heures décalées.
+      if (end > close || busy.some((b) => { const d = b === p ? -K : b === n ? K : 0; return t < b.e + d && end > b.s + d; })) continue;
+      const moves = [];
+      if (p) moves.push(await can(p, -K));
+      if (n) moves.push(await can(n, K));
+      if (moves.every(Boolean)) out.push({ time: minutesToTime(t), end: minutesToTime(end), gap: [minutesToTime(g0), minutesToTime(g1)], moves });
+    }
+  }
+  return out;
+}
+router.get('/nudge-options', requireAdminOrBarber, wrap(async (req, res) => {
+  const { date, service_id, time } = req.query;
+  const barberId = req.query.barber_id;
+  if (!barberId || !validBookingDate(date) || (time && !validBookingTime(time))) return res.status(400).json({ error: 'Coiffeur et date requis' });
+  const [[owned]] = await pool.query('SELECT id FROM barbers WHERE id = ? AND salon_id = ? AND active = 1', [barberId, req.salon.id]);
+  if (!owned) return res.status(404).json({ error: 'Coiffeur introuvable' });
+  const cat = await loadCatalog(req.salon.id, service_id, req.query.extras ? String(req.query.extras).split(',').filter(Boolean) : []);
+  if (!cat.ok) return res.status(cat.status).json({ error: cat.error });
+  const offer = await offerFor(barberId, cat);
+  if (!offer.ok) return res.json({ ok: true, options: [] });
+  const settings = await getSettings(req.salon.id);
+  const normal = await computeSlotsForBarber(barberId, date, offer.durationMin, settings, { skipLead: true });
+  // Congé, « sans RDV », salon fermé : rien à proposer (computeSlotsForBarber les connaît, sans tenir compte des RDV).
+  const open = normal.length || (await computeSlotsForBarber(barberId, date, 5, settings, { skipLead: true, ignoreAppointments: true, ignoreBreaks: true })).length;
+  let options = open ? await nudgeOptions(req.salon.id, barberId, date, offer.durationMin, settings) : [];
+  // Trou touché dans l'agenda : seulement celui-là ; sinon tous ceux de la journée.
+  if (time) options = options.filter((o) => time >= o.gap[0] && time < o.gap[1]);
+  res.json({ ok: true, has_normal: normal.length > 0, options });
+}));
 
 /**
  * « Modifier la prestation » d'un RDV à venir (Mon poste, Caisse, admin) : prestation, suppléments, produits.
