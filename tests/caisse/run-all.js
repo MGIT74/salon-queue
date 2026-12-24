@@ -229,6 +229,7 @@ const suite = [
   ['207-extra-toujours-propose.js', false, ['exit']],
   ['208-decaler-puis-ajouter.js', false, ['exit']],
   ['209-decaler-pour-placer.js', false, ['exit']],
+  ['210-glisser-sans-fleches.js', false, ['exit']],
   ['204-supplement-nom-long-paye-avance.js', false, ['exit']],
 ];
 
