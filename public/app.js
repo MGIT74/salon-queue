@@ -2466,6 +2466,35 @@ function staffForceInit(o) {
   // Heures possibles hors horaires (RDV extra), toujours proposées sous les créneaux, peu importe comment la fenêtre a été ouverte.
   var xl = document.createElement('div'); xl.className = 'extra-list'; xl.style.display = 'none';
   w.parentNode.insertBefore(xl, w);
+  // Trou trop court de 5 min : « Décaler Ahmed de 5 min » et poser le RDV, en un geste (le décalage se fait à l'enregistrement).
+  var nl = document.createElement('div'); nl.className = 'nudge-list'; nl.style.display = 'none';
+  xl.parentNode.insertBefore(nl, xl);
+  var nSeq = 0, nOpts = [], NMAX = 4;
+  function loadNudges() {
+    nl.style.display = 'none'; nl.innerHTML = ''; nOpts = [];
+    var p = o.params(), my = ++nSeq, dt = (o.defaultTime && o.defaultTime()) || '';
+    if (!p.barber_id || !o.onNudge) return;
+    o.api('/api/appointments/nudge-options?barber_id=' + encodeURIComponent(p.barber_id) + '&date=' + p.date + '&service_id=' + encodeURIComponent(p.service_id || '') +
+      '&extras=' + (p.extras || []).join(',') + (dt ? '&time=' + dt : ''), { actingAs: p.barber_id })
+      .then(function (r) {
+        // Sans heure touchée et avec des créneaux normaux : inutile de déranger des clients.
+        if (my !== nSeq || !(r.options || []).length || (!dt && r.has_normal)) return;
+        nOpts = r.options;
+        nl.innerHTML = '<div class="nudge-h">Faire de la place <span>en décalant de 5 min, client non prévenu</span></div>' + nOpts.map(function (x, i) {
+          return '<button type="button" class="nudge-opt' + (i >= NMAX ? ' more' : '') + '" data-ni="' + i + '"><b>' + x.time + ' – ' + x.end + '</b><span>' +
+            x.moves.map(function (m) { return esc(m.client_name) + ' ' + m.from + ' → ' + m.to; }).join(' · ') + '</span><i aria-hidden="true">›</i></button>';
+        }).join('') + (nOpts.length > NMAX ? '<button type="button" class="nudge-more">Voir ' + (nOpts.length - NMAX) + ' autre' + (nOpts.length - NMAX > 1 ? 's' : '') + '</button>' : '');
+        nl.style.display = '';
+      })
+      .catch(function () {});
+  }
+  nl.onclick = function (e) {
+    var b = e.target.closest ? e.target.closest('button') : null;
+    if (!b) return;
+    if (b.classList.contains('nudge-more')) { nl.classList.add('all'); b.remove(); return; }
+    var x = nOpts[Number(b.getAttribute('data-ni'))];
+    if (x) o.onNudge(x.time, x.moves);
+  };
   var xSeq = 0, XK = [['before', 'Avant l\'ouverture'], ['pause', 'Pendant la pause'], ['after', 'Après la fermeture']], XMAX = 6;
   function loadExtras() {
     xl.style.display = 'none'; xl.innerHTML = '';
@@ -2609,10 +2638,12 @@ function staffForceInit(o) {
   box.onchange = function () { go.disabled = !box.checked; };
   go.onclick = function () { if (cur && box.checked) o.onForce(cur, curExtra); };
   return {
-    reset: function () { w.style.display = ''; panel.style.display = 'none'; tin.value = ''; row.style.display = ''; other.style.display = 'none'; clearResult(); loadFree(); loadExtras(); },
-    hide: function () { freeSeq++; xSeq++; dropRefus(); w.style.display = 'none'; xl.style.display = 'none'; }
+    reset: function () { w.style.display = ''; panel.style.display = 'none'; tin.value = ''; row.style.display = ''; other.style.display = 'none'; clearResult(); loadFree(); loadExtras(); loadNudges(); },
+    hide: function () { freeSeq++; xSeq++; nSeq++; dropRefus(); w.style.display = 'none'; xl.style.display = 'none'; nl.style.display = 'none'; }
   };
 }
+/** « Ahmed 16:25 → 16:20 » : RDV décalés avec l'ajout (résumé et message de confirmation). */
+function nudgeMovesLabel(moves) { return (moves || []).map(function (m) { return m.client_name + ' ' + m.from + ' → ' + m.to; }).join(', '); }
 // Ligne du tiroir d'un RDV extra (hors horaires, ajouté par l'équipe).
 function extraInfoHtml(a) {
   if (!a || !a.extra_by) return '';
@@ -2625,7 +2656,7 @@ function forcedInfoHtml(a) {
   if (!a || !a.forced_by) return '';
   var d = a.forced_at ? new Date(a.forced_at) : null;
   var when = d && !isNaN(d) ? ' le ' + d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-  return '<div class="forced-info"><span class="fi-ic" aria-hidden="true">!</span><div><b>RDV forcé par ' + esc(a.forced_by) + '</b>' + when + '<br>Il chevauche un autre RDV : le coiffeur gère le retard.</div></div>';
+  return '<div class="forced-info"><span class="fi-ic" aria-hidden="true">!</span><div><b>RDV forcé par ' + esc(a.forced_by) + '</b>' + when + '<br>' + (a.forced_now === false ? 'Il ne chevauche plus aucun RDV.' : 'Il chevauche un autre RDV : le coiffeur gère le retard.') + '</div></div>';
 }
 
 /* Fidélité à plusieurs cartes (fiche client : caisse, Mon poste, dashboard) : chaque carte activée avec ses points,
