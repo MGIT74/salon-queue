@@ -2495,7 +2495,7 @@ function staffForceInit(o) {
     var x = nOpts[Number(b.getAttribute('data-ni'))];
     if (x) o.onNudge(x.time, x.moves);
   };
-  var xSeq = 0, XK = [['before', 'Avant l\'ouverture'], ['pause', 'Pendant la pause'], ['after', 'Après la fermeture']], XMAX = 6;
+  var xSeq = 0, XMAX = 6;
   function loadExtras() {
     xl.style.display = 'none'; xl.innerHTML = '';
     var p = o.params(), my = ++xSeq;
@@ -2510,13 +2510,14 @@ function staffForceInit(o) {
           if (r.reason && !r.has_normal) { xl.innerHTML = '<div class="extra-none">' + esc(r.reason) + '</div>'; xl.style.display = ''; }
           return;
         }
-        var groups = XK.map(function (k) {
-          var l = all.filter(function (x) { return x.kind === k[0]; });
-          if (!l.length) return '';
+        // Un groupe par titre (heures déjà triées) : avant, chaque pause, après.
+        var titles = all.map(function (x) { return x.label; }).filter(function (t, i, a) { return a.indexOf(t) === i; });
+        var groups = titles.map(function (t) {
+          var l = all.filter(function (x) { return x.label === t; }), kind = l[0].kind;
           // Les heures les plus proches des horaires d'abord visibles ; le reste derrière « + N heures ».
           var hidden = Math.max(0, l.length - XMAX);
-          return '<div class="extra-grp"><span class="extra-grp-t">' + k[1] + '</span><div class="extra-chips">' + l.map(function (x, i) {
-            var more = hidden && (k[0] === 'before' ? i < hidden : i >= XMAX);
+          return '<div class="extra-grp"><span class="extra-grp-t">' + esc(t) + '</span><div class="extra-chips">' + l.map(function (x, i) {
+            var more = hidden && (kind === 'before' ? i < hidden : i >= XMAX);
             return '<button type="button" class="extra-chip' + (more ? ' more' : '') + '" data-xt="' + x.time + '">' + x.time + '</button>';
           }).join('') + (hidden ? '<button type="button" class="extra-more">+ ' + hidden + ' heure' + (hidden > 1 ? 's' : '') + '</button>' : '') + '</div></div>';
         }).join('');
