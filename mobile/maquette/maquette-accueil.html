@@ -141,6 +141,31 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .ghost{margin:12px 16px 0;border:1px solid var(--line);border-radius:99px;padding:13px;text-align:center;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
 .ghost svg.i{width:17px;height:17px}
 
+/* Accueil plein écran (après l'animation) */
+.wel{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 26px 34px;color:#fff;overflow:hidden}
+.wel .bgp{position:absolute;inset:0;background:
+  radial-gradient(60% 40% at 50% 38%,#5a5a5a,transparent 70%),
+  radial-gradient(90% 60% at 30% 20%,#3a3a3a,transparent 70%),
+  linear-gradient(180deg,#2a2a2a,#111)}
+.wel .bgp .lab{position:absolute;left:0;right:0;top:36%;text-align:center;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:rgba(255,255,255,.45);line-height:1.6}
+.wel .blur{position:absolute;left:0;right:0;bottom:0;height:58%;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 38%);mask-image:linear-gradient(180deg,transparent,#000 38%);
+  background:linear-gradient(180deg,rgba(10,10,10,0),rgba(10,10,10,.55) 45%,rgba(10,10,10,.85))}
+.wel .in2{position:relative;text-align:center}
+.wel h2{font-size:30px;font-weight:600;letter-spacing:-.8px;line-height:1.14;margin-bottom:28px}
+.wel .pill{display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#0a0a0a;border-radius:99px;padding:19px;font-size:17px;font-weight:600}
+.wel .pill svg.i{width:20px;height:20px}
+.wel .sub{display:flex;justify-content:center;gap:6px;margin-top:16px;font-size:14px;color:rgba(255,255,255,.7)}
+.wel .sub b{color:#fff;font-weight:600}
+.wel .pw{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:22px;font-size:12px;color:rgba(255,255,255,.55)}
+.wel .pw span{display:inline-flex;align-items:center;gap:6px;color:#fff;letter-spacing:3px;font-weight:300;font-size:12px}
+.wel .pw span b{font-weight:800}
+.wel .pw i{width:18px;height:18px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center}
+.wel .pw i svg.i{width:11px;height:11px;stroke-width:2.4}
+.play .wel .in2 > *{animation:up .7s cubic-bezier(.2,.9,.3,1.1) both}
+.play .wel .bgp{animation:zoomIn 3.6s 2.5s cubic-bezier(.2,.7,.2,1) both}
+@keyframes zoomIn{from{transform:scale(1.12)}to{transform:scale(1)}}
+
 .note{margin-top:34px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:18px 20px;max-width:980px;line-height:1.55;font-size:14.5px}
 body.lt .note{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.15)}
 .note h3{font-size:16px;margin-bottom:8px}
@@ -157,15 +182,15 @@ body.lt .note{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.15)}
 </div></div>
 <main>
   <p class="intro">Même idée que ta référence : grandes photos, pilules arrondies, barre flottante en bas. Mais tout est en <b>noir & blanc</b> : le blanc sert d'accent en mode sombre, le noir en mode clair, sans aucune couleur vive. Les zones grises sont les <b>vraies photos des salons</b> (image de connexion réglée sur le web). Pas de notes, d'étoiles ni de promos : le serveur n'a pas ces données, donc je ne les invente pas.</p>
-  <div class="flow"><span>① Ouverture animée</span>→<span>② Tous les salons</span>→<span>③ Salon + connexion Client</span><span>ou</span><span>④ Espace manager</span></div>
+  <div class="flow"><span>① Ouverture animée</span>→<span>② Accueil plein écran</span>→<span>③ Tous les salons</span>→<span>④ Salon + connexion Client</span><span>ou</span><span>⑤ Espace manager</span></div>
 
   <div class="screens">
     <div class="shot">
       <p class="cap">① Ouverture (animée)</p>
-      <p class="cap-sub">Fond noir profond, halo blanc très doux. Le cercle et les ciseaux se dessinent en trait fin, puis « THE BARBER ONE » apparaît lettre par lettre en capitales espacées. Fondu vers l'accueil, dont les éléments montent en cascade.</p>
+      <p class="cap-sub">Fond noir profond, halo blanc très doux. Le cercle et les ciseaux se dessinent en trait fin, puis « THE BARBER ONE » apparaît lettre par lettre en capitales espacées. Fondu vers l'accueil plein écran : la photo se pose en léger zoom arrière, puis le texte et le bouton montent.</p>
       <div class="phone"><div class="screen dark th play" id="anim">
-        <div class="status"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
-        <div data-home style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+        <div class="status" style="color:#fff"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
+        <div data-welcome></div>
         <div class="splash">
           <div class="glow"></div>
           <div class="mark"><svg viewBox="0 0 112 112"><circle class="ring2" cx="56" cy="56" r="54"/><circle class="ring" cx="56" cy="56" r="46" transform="rotate(-90 56 56)"/>
@@ -178,7 +203,16 @@ body.lt .note{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.15)}
     </div>
 
     <div class="shot">
-      <p class="cap">② Tous les salons</p>
+      <p class="cap">② Accueil plein écran</p>
+      <p class="cap-sub">Comme ta référence : une grande photo plein écran, floutée et assombrie vers le bas. Dessus, la phrase d'accueil et un gros bouton blanc « Trouver mon salon → » qui ouvre la liste. Lien discret « Déjà client ? Se connecter ». La photo est l'image de connexion de la plateforme, déjà réglable dans le Super Admin.</p>
+      <div class="phone"><div class="screen dark th">
+        <div class="status" style="color:#fff"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
+        <div data-welcome-static></div>
+      </div></div>
+    </div>
+
+    <div class="shot">
+      <p class="cap">③ Tous les salons</p>
       <p class="cap-sub">Recherche en pilule et filtres (Tous, Récents, Près de moi). En vedette : le dernier salon visité, en grande photo avec « Entrer ». Ensuite tous les salons en grille de photos (logo, nom, ville). Barre flottante en bas : Salons, Mes RDV, Favoris, Compte.</p>
       <div class="phone"><div class="screen dark th" data-home-static>
         <div class="status"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
@@ -186,13 +220,13 @@ body.lt .note{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.15)}
     </div>
 
     <div class="shot">
-      <p class="cap">③ Le salon + connexion « Client »</p>
+      <p class="cap">④ Le salon + connexion « Client »</p>
       <p class="cap-sub">Grande photo et petite galerie, nom, adresse, Appeler, Itinéraire et Horaires. Juste dessous, la carte de connexion avec deux pilules : <b>Client</b> et <b>Espace manager</b>. Côté Client : email, mot de passe, « Mot de passe oublié ? », « Créer un compte », et « Réserver sans compte ».</p>
       <div class="phone"><div class="screen dark th" data-login="client"></div></div>
     </div>
 
     <div class="shot">
-      <p class="cap">④ Le salon + « Espace manager »</p>
+      <p class="cap">⑤ Le salon + « Espace manager »</p>
       <p class="cap-sub">Même écran, l'autre pilule est active. Le gérant entre son email et son mot de passe, puis arrive sur le Dashboard du salon. Petit lien en dessous pour le coiffeur : « Mon poste (code PIN) », qui existe déjà.</p>
       <div class="phone"><div class="screen dark th" data-login="manager"></div></div>
     </div>
@@ -260,7 +294,15 @@ function login(mode){
   (cli?'<div class="ghost">'+ic('cal')+'Réserver sans compte</div>':'<div class="under">Coiffeur du salon ? <b>Mon poste (code PIN)</b></div>')+
   '<div class="home-ind"></div>';
 }
-document.querySelector('[data-home]').innerHTML=home();
+function welcome(){
+  return '<div class="wel"><div class="bgp"><div class="lab">Photo plein écran<br>(image de connexion de la plateforme)</div></div><div class="blur"></div>'+
+  '<div class="in2"><h2 style="animation-delay:2.9s">Votre prochain rendez-vous,<br>à portée de main.</h2>'+
+  '<div class="pill" style="animation-delay:3.05s">Trouver mon salon '+ic('arrow')+'</div>'+
+  '<div class="sub" style="animation-delay:3.15s">Déjà client ? <b>Se connecter</b></div>'+
+  '<div class="pw" style="animation-delay:3.25s"><i>'+ic('sci')+'</i><span>THE <b>BARBER</b> ONE</span></div></div></div><div class="home-ind" style="background:#fff"></div>';
+}
+document.querySelector('[data-welcome]').outerHTML=welcome();
+document.querySelector('[data-welcome-static]').outerHTML=welcome();
 document.querySelector('[data-home-static]').insertAdjacentHTML('beforeend',home());
 document.querySelectorAll('[data-login]').forEach(function(el){el.innerHTML=login(el.dataset.login);});
 var w=document.querySelector('[data-word]');
