@@ -36,6 +36,7 @@ const settingsRoutes = require('./src/routes/settings');
 const salonCalendarRoutes = require('./src/routes/salonCalendar');
 const aiChatRoutes = require('./src/routes/aiChat');
 const salonRoutes = require('./src/routes/salons');
+const directoryRoutes = require('./src/routes/directory');
 const automationRoutes = require('./src/routes/automation');
 const ownerRoutes = require('./src/routes/owner');
 const signupRoutes = require('./src/routes/signup');
@@ -121,6 +122,8 @@ app.get(/^\/admin(\/[a-z-]*)?\/?$/, (req, res) => {
 // Gestion des salons (super admin) — jamais scopée à un salon particulier,
 // donc montée AVANT resolveSalon.
 app.use('/api/super', salonRoutes);
+// Annuaire public des salons (app mobile) — pas de salon précis, donc AVANT resolveSalon.
+app.use('/api/directory', directoryRoutes);
 app.use('/api/automation', automationRoutes);
 
 // Inscription d'un nouveau propriétaire de salon : crée son propre salon,
