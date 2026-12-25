@@ -204,7 +204,7 @@ body.lt .note{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.15)}
 
     <div class="shot">
       <p class="cap">② Accueil plein écran</p>
-      <p class="cap-sub">Comme ta référence : une grande photo plein écran, floutée et assombrie vers le bas. Dessus, la phrase d'accueil et un gros bouton blanc « Trouver mon salon → » qui ouvre la liste. Lien discret « Déjà client ? Se connecter ». La photo est l'image de connexion de la plateforme, déjà réglable dans le Super Admin.</p>
+      <p class="cap-sub">Comme ta référence : une grande photo plein écran, floutée et assombrie vers le bas. Dessus, la phrase d'accueil et un gros bouton blanc « Trouver mon salon → » qui ouvre la liste. Pas de connexion ici : le client choisit d'abord son salon. La photo est l'image de connexion de la plateforme, déjà réglable dans le Super Admin.</p>
       <div class="phone"><div class="screen dark th">
         <div class="status" style="color:#fff"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
         <div data-welcome-static></div>
@@ -298,7 +298,6 @@ function welcome(){
   return '<div class="wel"><div class="bgp"><div class="lab">Photo plein écran<br>(image de connexion de la plateforme)</div></div><div class="blur"></div>'+
   '<div class="in2"><h2 style="animation-delay:2.9s">Votre prochain rendez-vous,<br>à portée de main.</h2>'+
   '<div class="pill" style="animation-delay:3.05s">Trouver mon salon '+ic('arrow')+'</div>'+
-  '<div class="sub" style="animation-delay:3.15s">Déjà client ? <b>Se connecter</b></div>'+
   '<div class="pw" style="animation-delay:3.25s"><i>'+ic('sci')+'</i><span>THE <b>BARBER</b> ONE</span></div></div></div><div class="home-ind" style="background:#fff"></div>';
 }
 document.querySelector('[data-welcome]').outerHTML=welcome();
