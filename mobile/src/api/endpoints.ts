@@ -48,7 +48,8 @@ export async function fetchDirectory(): Promise<{ ok: true; items: DirectorySalo
 /** URL d'image du serveur (souvent relative, ex. /uploads/…) → URL complète. */
 export function absoluteUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (/^https?:\/\//i.test(url)) return url;
+  // Déjà complète, ou image enregistrée telle quelle par le web (data:image/…;base64).
+  if (/^(https?:\/\/|data:)/i.test(url)) return url;
   return apiBaseUrl().replace(/\/+$/, '') + (url.startsWith('/') ? url : `/${url}`);
 }
 
