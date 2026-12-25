@@ -140,6 +140,45 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .row .t{font-size:16px}
 .row .s{font-size:12.5px;color:var(--grey)}
 
+/* ---------- 2 bis. Cartes salon façon Planity / Fresha ---------- */
+.sal.sc{display:block;padding:0;align-items:initial}
+.sal{background:var(--card);border-radius:20px;overflow:hidden;margin-bottom:14px;box-shadow:var(--shadow)}
+.sal .ph{height:118px;position:relative;background:repeating-linear-gradient(115deg,#2a2d33 0 16px,#24272c 16px 32px)}
+.light .sal .ph{background:repeating-linear-gradient(115deg,#dfe2e8 0 16px,#d6d9e0 16px 32px)}
+.sal .ph span{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;color:var(--grey);opacity:.8}
+.sal .lg{position:absolute;left:14px;bottom:-22px;width:52px;height:52px;border-radius:15px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:17px;border:3px solid var(--card)}
+.sal .bd2{padding:28px 14px 13px}
+.sal .nm{font-size:17px;font-weight:700;letter-spacing:-.2px}
+.sal .ad{font-size:13.5px;color:var(--grey);margin-top:2px}
+.sal .last{position:absolute;right:10px;top:10px;font-size:11.5px;font-weight:700;border-radius:99px;padding:4px 9px;background:rgba(0,0,0,.55);color:#fff;backdrop-filter:blur(8px)}
+
+/* ---------- 3. Connexion au salon ---------- */
+.lg-cover{position:relative;height:250px;flex:none;margin-top:-50px;overflow:hidden}
+.lg-cover .img{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.1),rgba(0,0,0,.5)),repeating-linear-gradient(115deg,#2a2d33 0 18px,#24272c 18px 36px)}
+.lg-cover .img:after{content:"Photo du salon (image de connexion réglée sur le web)";position:absolute;left:0;right:0;top:110px;text-align:center;color:rgba(255,255,255,.45);font-size:12px}
+.lg-cover .fadebot{position:absolute;left:0;right:0;bottom:0;height:110px;background:linear-gradient(180deg,transparent,var(--bg))}
+.sheet{position:relative;margin:-70px 16px 0;background:var(--card);border-radius:24px;padding:18px 16px 16px;box-shadow:0 18px 40px rgba(0,0,0,.35);z-index:2}
+.light .sheet{box-shadow:0 14px 34px rgba(0,0,0,.12)}
+.sheet .who{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.sheet .who .logo{width:54px;height:54px;border-radius:16px;font-size:18px}
+.sheet .who .nm{font-size:20px;font-weight:800;letter-spacing:-.4px}
+.sheet .who .ad{font-size:13px;color:var(--grey);margin-top:1px}
+.seg{display:flex;background:var(--fill);border-radius:12px;padding:3px;margin-bottom:16px}
+.seg div{flex:1;text-align:center;padding:9px 0;border-radius:10px;font-size:15px;font-weight:600;color:var(--grey);display:flex;align-items:center;justify-content:center;gap:6px}
+.seg div svg.i{width:17px;height:17px}
+.seg .on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.dark .seg .on{background:#636366}
+.fld{margin-bottom:10px}
+.fld label{display:block;font-size:13px;color:var(--grey);margin:0 4px 5px}
+.fld .in{background:var(--fill);border-radius:12px;padding:13px 14px;font-size:16px;color:var(--grey);display:flex;align-items:center;justify-content:space-between}
+.fld .in.v{color:var(--ink)}
+.go{background:var(--blue);color:#fff;text-align:center;border-radius:14px;padding:15px;font-size:17px;font-weight:700;margin-top:6px}
+.lnk{display:flex;justify-content:space-between;margin:12px 4px 0;font-size:14.5px;color:var(--blue);font-weight:600}
+.alt{margin:14px 20px 0;text-align:center;font-size:14.5px;color:var(--grey)}
+.alt b{color:var(--blue)}
+.ghost{margin:12px 16px 0;border:1.5px solid var(--sep);border-radius:14px;padding:13px;text-align:center;font-size:15.5px;font-weight:600;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:8px}
+.ghost svg.i{width:18px;height:18px;color:var(--blue)}
+
 /* ---------- Note à décider ---------- */
 .note{margin-top:34px;background:rgba(255,159,10,.12);border:1px solid rgba(255,159,10,.4);border-radius:16px;padding:18px 20px;max-width:960px;line-height:1.55;font-size:14.5px}
 .note h3{font-size:16px;margin-bottom:8px}
@@ -150,13 +189,13 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 </head>
 <body>
 <div class="head"><div class="head-in">
-  <h1>Accueil de l'app — ouverture, salons, salon choisi</h1>
+  <h1>Accueil de l'app — ouverture, salons, connexion</h1>
   <button class="btn blue" onclick="replay()">▶ Rejouer l'animation</button>
   <button class="btn" onclick="toggleTheme()">Mode clair / sombre</button>
 </div></div>
 <main>
-  <p class="intro">Proposition pour ce qu'on voit en ouvrant l'app. L'animation dure environ 3 secondes : un halo bleu, le cercle du logo qui se dessine, les ciseaux, puis « The Barber One » lettre par lettre. Ensuite l'écran se fond dans la liste des salons, dont les cartes montent une à une. Au <b>2ᵉ lancement</b>, l'animation est raccourcie (~1 s) et l'app ouvre directement le dernier salon utilisé.</p>
-  <div class="flow"><span>① Ouverture animée</span>→<span>② Choisir un salon</span>→<span>③ Le salon : Client ou Équipe</span>→<span>connexion existante</span></div>
+  <p class="intro">Proposition pour ce qu'on voit en ouvrant l'app. L'animation dure environ 3 secondes : un halo bleu, le cercle du logo qui se dessine, les ciseaux, puis « The Barber One » lettre par lettre. Ensuite l'écran se fond dans la liste de tous les salons, avec photo et logo, comme Planity ou Fresha. Le client touche son salon, puis se connecte sur ce salon. La carte de connexion a deux boutons : <b>Client</b> et <b>Espace manager</b>. Au <b>2ᵉ lancement</b>, l'animation est raccourcie (~1 s) et la session ouverte reprend directement.</p>
+  <div class="flow"><span>① Ouverture animée</span>→<span>② Tous les salons</span>→<span>③ Connexion Client</span><span>ou</span><span>④ Connexion Espace manager</span></div>
 
   <div class="screens">
     <div class="shot">
@@ -181,48 +220,60 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
     </div>
 
     <div class="shot">
-      <p class="cap">② Choisir un salon</p>
-      <p class="cap-sub">Fond dégradé discret avec le logo. Recherche par nom ou par ville, bouton « Près de moi ». En haut, le dernier salon utilisé sur cet iPhone. En bas, le lien « Gérant ? » mène au Dashboard.</p>
+      <p class="cap">② Tous les salons (façon Planity / Fresha)</p>
+      <p class="cap-sub">Grandes cartes avec la photo du salon, son logo, son nom et son adresse. Recherche par nom ou ville, bouton « Près de moi ». Le salon visité en dernier porte un badge.</p>
       <div class="phone"><div class="screen dark th" data-list-static>
         <div class="status"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
       </div></div>
     </div>
 
     <div class="shot">
-      <p class="cap">③ Le salon choisi</p>
-      <p class="cap-sub">Grande photo, logo et adresse du salon. Raccourcis Appeler, Itinéraire et Site. Puis deux entrées : <b>Client</b> (réserver, mon compte, fidélité) et <b>Équipe</b> (Mon poste par code PIN, Dashboard).</p>
+      <p class="cap">③ Connexion au salon — bouton « Client »</p>
+      <p class="cap-sub">Le client a touché un salon. La photo et le logo restent en haut, et une carte de connexion monte du bas. Deux boutons en haut de la carte : <b>Client</b> et <b>Espace manager</b>. Client = email + mot de passe du compte client <b>de ce salon</b>.</p>
       <div class="phone"><div class="screen dark th">
         <div class="status" style="color:#fff"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
-        <div class="cover"><div class="img"></div><div class="fadebot"></div><div class="back"><svg class="i" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></div></div>
-        <div class="idn"><div class="logo" style="background:linear-gradient(135deg,#0a84ff,#5e5ce6)">TBO</div>
-          <div><div class="nm">TBO Oyonnax</div><div class="ad">Adresse du salon (réglée sur le web)</div></div></div>
-        <div class="acts">
-          <div class="act"><svg class="i" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Appeler</div>
-          <div class="act"><svg class="i" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>Itinéraire</div>
-          <div class="act"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Site</div>
+        <div class="lg-cover"><div class="img"></div><div class="fadebot"></div><div class="back"><svg class="i" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></div></div>
+        <div class="sheet">
+          <div class="who"><div class="logo" style="background:linear-gradient(135deg,#0a84ff,#5e5ce6)">TBO</div><div><div class="nm">TBO Oyonnax</div><div class="ad">Adresse du salon</div></div></div>
+          <div class="seg"><div class="on"><svg class="i" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Client</div><div><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Espace manager</div></div>
+          <div class="fld"><label>Email</label><div class="in v">eric@exemple.fr</div></div>
+          <div class="fld"><label>Mot de passe</label><div class="in">••••••••<span style="font-size:13px;color:var(--blue);font-weight:600">Afficher</span></div></div>
+          <div class="go">Se connecter</div>
+          <div class="lnk"><span>Mot de passe oublié ?</span><span>Créer un compte</span></div>
         </div>
-        <div class="big pri"><div class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg></div>
-          <div><div class="t">Prendre rendez-vous</div><div class="s">Client · mon compte, fidélité, cartes cadeaux</div></div><svg class="i" viewBox="0 0 24 24" style="margin-left:auto;opacity:.8"><polyline points="9 18 15 12 9 6"/></svg></div>
-        <div class="sec" style="margin:14px 22px 8px">Équipe du salon</div>
-        <div class="team">
-          <div class="row"><div class="ic2" style="background:#ff9f0a"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></div>
-            <div><div class="t">Mon poste</div><div class="s">Coiffeur · code PIN</div></div><svg class="i chev" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></div>
-          <div class="row"><div class="ic2" style="background:#0a84ff"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
-            <div><div class="t">Dashboard</div><div class="s">Gérant · email et mot de passe</div></div><svg class="i chev" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></div>
+        <div class="ghost"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>Réserver sans compte</div>
+        <div class="home-ind"></div>
+      </div></div>
+    </div>
+
+    <div class="shot">
+      <p class="cap">④ Connexion au salon — bouton « Espace manager »</p>
+      <p class="cap-sub">Même carte, l'autre bouton est actif. Le gérant entre son email et son mot de passe, puis arrive sur le Dashboard de ce salon. En bas, un petit lien pour le coiffeur : <b>Mon poste (code PIN)</b>, qui existe déjà.</p>
+      <div class="phone"><div class="screen dark th">
+        <div class="status" style="color:#fff"><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>
+        <div class="lg-cover"><div class="img"></div><div class="fadebot"></div><div class="back"><svg class="i" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></div></div>
+        <div class="sheet">
+          <div class="who"><div class="logo" style="background:linear-gradient(135deg,#0a84ff,#5e5ce6)">TBO</div><div><div class="nm">TBO Oyonnax</div><div class="ad">Adresse du salon</div></div></div>
+          <div class="seg"><div><svg class="i" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Client</div><div class="on"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Espace manager</div></div>
+          <div class="fld"><label>Email</label><div class="in v">gerant@exemple.fr</div></div>
+          <div class="fld"><label>Mot de passe</label><div class="in">••••••••<span style="font-size:13px;color:var(--blue);font-weight:600">Afficher</span></div></div>
+          <div class="go">Accéder au Dashboard</div>
+          <div class="lnk"><span>Mot de passe oublié ?</span><span></span></div>
         </div>
+        <div class="alt">Coiffeur du salon ? <b>Mon poste (code PIN)</b></div>
         <div class="home-ind"></div>
       </div></div>
     </div>
   </div>
 
   <div class="note">
-    <h3>⚠️ À décider avant de coder : d'où vient « la liste de tous les salons » ?</h3>
-    Aujourd'hui, le serveur <b>n'a aucune route publique</b> qui liste les salons. Seul le super-admin les voit. Le serveur donne seulement, pour un salon déjà connu, son nom, son logo, son adresse, son site et son image de connexion.
+    <h3>⚠️ Ce qu'il faut côté serveur pour la liste de tous les salons</h3>
+    Le serveur n'a aujourd'hui <b>aucune route publique</b> qui liste les salons. Seul le super-admin les voit. Pour que l'app affiche tous les salons comme Planity ou Fresha, il faut ajouter une petite route en lecture seule, par exemple <code>GET /api/salons/directory</code>. Elle donnerait, pour chaque salon actif : nom, slug, logo, photo de connexion, adresse et ville.
     <ol>
-      <li><b>Ajouter une route publique au serveur</b> (ex. <code>GET /api/salons/directory</code> : nom, logo, ville, adresse des salons actifs). Il faut toucher au serveur, donc ton accord, puis une mise en ligne sur <code>test</code> et <code>main</code>.</li>
-      <li><b>Sans toucher au serveur</b> : la liste montre seulement les salons déjà utilisés sur cet iPhone. Les autres s'ajoutent avec un lien ou un QR code du salon (ex. <code>rdv.html?salon=…</code>).</li>
+      <li>C'est un changement <b>serveur</b> (pas seulement l'app) : il faut ton accord, puis une mise en ligne sur <code>test</code> puis <code>main</code>.</li>
+      <li>« Près de moi » demande en plus la position des salons, que le serveur n'a pas aujourd'hui. On peut commencer sans, avec la recherche par nom et ville seulement.</li>
+      <li>Les connexions restent celles qui existent déjà : compte client du salon, compte gérant, code PIN du coiffeur. « Réserver sans compte » ouvre la réservation publique du salon (comme <code>rdv.html</code>).</li>
     </ol>
-    « Près de moi » et la ville n'existent que si le serveur les fournit (choix 1).
   </div>
 </main>
 
@@ -235,16 +286,15 @@ var SALONS=[
   {n:'Salon exemple 5',a:'Ville · adresse',l:'S5',c:'linear-gradient(135deg,#64d2ff,#30d158)'}
 ];
 var CHEV='<svg class="i chev" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>';
-function card(s,i,cls){return '<div class="sc '+(cls||'')+'" style="animation-delay:'+(2.75+i*0.09).toFixed(2)+'s"><div class="logo" style="background:'+s.c+'">'+s.l+'</div><div style="min-width:0"><div class="nm">'+s.n+'</div><div class="ad">'+s.a+'</div>'+(s.recent?'<div class="bd"><span class="pill g">Dernier utilisé</span></div>':'')+'</div>'+CHEV+'</div>';}
+function card(s,i){return '<div class="sal sc" style="animation-delay:'+(2.75+i*0.09).toFixed(2)+'s"><div class="ph"><span>Photo du salon</span>'+(s.recent?'<div class="last">Dernier visité</div>':'')+'<div class="lg" style="background:'+s.c+'">'+s.l+'</div></div><div class="bd2"><div class="nm">'+s.n+'</div><div class="ad">'+s.a+'</div></div></div>';}
 function listHtml(){
   return '<div class="top-hero"><div class="bgimg"></div><div class="fadebot"></div>'+
     '<div class="hero-row"><div class="mini-mark"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></div><div class="brand">The Barber One</div></div>'+
     '<div class="hero-t" style="animation-delay:2.6s">Choisissez<br>votre salon</div></div>'+
     '<div class="scroll">'+
     '<div class="search" style="animation-delay:2.68s"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span style="white-space:nowrap">Nom du salon, ville…</span><span class="chip" style="white-space:nowrap"><svg class="i" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>Près de moi</span></div>'+
-    '<div class="sec" style="animation-delay:2.72s">Sur cet iPhone</div>'+card(SALONS[0],0,'recent')+
-    '<div class="sec" style="animation-delay:2.8s;margin-top:14px">Tous les salons</div>'+SALONS.slice(1).map(function(s,i){return card(s,i+1);}).join('')+
-    '<div class="foot-link"><svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Gérant d\'un salon ? Dashboard</div>'+
+    '<div class="sec" style="animation-delay:2.72s">Tous les salons</div>'+SALONS.map(function(s,i){return card(s,i);}).join('')+
+    
     '<div class="foot-note">The Barber One</div></div><div class="home-ind"></div>';
 }
 document.querySelectorAll('[data-list]').forEach(function(el){el.innerHTML=listHtml();});
