@@ -12,9 +12,9 @@ import { Palette, radius, spacing } from '../../theme/theme';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
 
-export function PostePinScreen({ onBack }: { onBack: () => void }) {
+export function PostePinScreen({ onBack, initialSlug }: { onBack: () => void; /** Salon choisi dans l'annuaire : champ caché. */ initialSlug?: string }) {
   const { salonRef, loginBarber } = useAuth();
-  const [salonSlug, setSalonSlug] = useState(salonRef?.slug ?? '');
+  const [salonSlug, setSalonSlug] = useState(initialSlug ?? salonRef?.slug ?? '');
   const [pin, setPin] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -59,13 +59,15 @@ export function PostePinScreen({ onBack }: { onBack: () => void }) {
         </View>
         <Text style={styles.title}>Mon poste</Text>
 
-        <LabeledField
-          label="Salon (identifiant, ex. le-salon)"
-          t={t}
-          value={salonSlug}
-          onChangeText={setSalonSlug}
-          placeholder="Laisser vide si un seul salon"
-        />
+        {initialSlug ? null : (
+          <LabeledField
+            label="Salon (identifiant, ex. le-salon)"
+            t={t}
+            value={salonSlug}
+            onChangeText={setSalonSlug}
+            placeholder="Laisser vide si un seul salon"
+          />
+        )}
 
         <View style={styles.dots}>
           {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (

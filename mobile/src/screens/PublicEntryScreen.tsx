@@ -1,86 +1,92 @@
-// Accueil public — point d'entrée unique du mobile, fidèle aux 3 URL du web :
-// /admin (Dashboard), /compte.html (Espace client), /poste.html (Mon poste).
-// Pas de design inventé : mêmes intitulés, même carton de connexion.
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { StatusBar } from 'expo-status-bar';
-import { AdminLoginScreen } from './admin/AdminLoginScreen';
+// Parcours public (aucune session) — maquette-accueil.html, validé :
+//   accueil plein écran → tous les salons (GET /api/directory) → le salon,
+//   avec la connexion Client ou Espace manager. Depuis le salon : créer un
+//   compte client (formulaire existant), Mon poste (code PIN existant).
+// Une fois connecté, RootNavigator ouvre seul le bon espace.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, View } from 'react-native';
+import { DirectorySalon, fetchDirectory } from '../api/endpoints';
+import { ApiError } from '../api/transport';
 import { ClientLoginScreen } from './client/ClientLoginScreen';
 import { PostePinScreen } from './poste/PostePinScreen';
-import { useTheme } from '../hooks/useTheme';
-import { Palette, radius, spacing } from '../theme/theme';
+import { WelcomeScreen } from './public/WelcomeScreen';
+import { SalonsScreen } from './public/SalonsScreen';
+import { SalonScreen } from './public/SalonScreen';
+import { useNeutral } from '../theme/neutral';
+import { pushRecent, readFavorites, readRecents, toggleFavorite } from '../utils/salonPrefs';
 
-type Door = 'hub' | 'admin' | 'client' | 'poste';
+type Step =
+  | { k: 'welcome' }
+  | { k: 'salons' }
+  | { k: 'salon'; salon: DirectorySalon }
+  | { k: 'signup'; salon: DirectorySalon }
+  | { k: 'poste'; salon: DirectorySalon };
+
+// L'accueil plein écran n'est montré qu'une fois par lancement.
+let welcomeShown = false;
 
 export function PublicEntryScreen() {
-  const t = useTheme();
-  const styles = stylesFor(t);
-  const [door, setDoor] = useState<Door>('hub');
+  const n = useNeutral();
+  const [step, setStep] = useState<Step>(welcomeShown ? { k: 'salons' } : { k: 'welcome' });
+  const [salons, setSalons] = useState<DirectorySalon[] | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [recents, setRecents] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
 
-  if (door === 'admin') return <AdminLoginScreen onBack={() => setDoor('hub')} />;
-  if (door === 'client') return <ClientLoginScreen onBack={() => setDoor('hub')} />;
-  if (door === 'poste') return <PostePinScreen onBack={() => setDoor('hub')} />;
+  const load = useCallback(() => {
+    setLoading(true);
+    setError('');
+    fetchDirectory()
+      .then((r) => setSalons(r.items ?? []))
+      .catch((e) => setError(e instanceof ApiError && e.status === 404
+        ? 'La liste des salons n\'est pas encore disponible sur ce serveur.'
+        : 'Impossible de charger les salons. Vérifiez votre connexion.'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    load();
+    void readRecents().then(setRecents);
+    void readFavorites().then(setFavorites);
+  }, [load]);
+
+  // Petite transition à chaque changement d'écran (fondu + montée).
+  const anim = useRef(new Animated.Value(1)).current;
+  const go = (next: Step) => {
+    anim.setValue(0);
+    setStep(next);
+    Animated.timing(anim, { toValue: 1, duration: 320, easing: Easing.bezier(0.2, 0.9, 0.3, 1), useNativeDriver: true }).start();
+  };
+
+  const open = (s: DirectorySalon) => {
+    void pushRecent(s.slug).then(setRecents);
+    go({ k: 'salon', salon: s });
+  };
+  const toggleFav = (slug: string) => void toggleFavorite(slug).then(setFavorites);
+
+  let screen: React.ReactNode;
+  if (step.k === 'welcome') {
+    screen = <WelcomeScreen salons={salons} onFind={() => { welcomeShown = true; go({ k: 'salons' }); }} />;
+  } else if (step.k === 'salons') {
+    screen = <SalonsScreen salons={salons} error={error} loading={loading} recents={recents} favorites={favorites} onRefresh={load} onOpen={open} onToggleFav={toggleFav} />;
+  } else if (step.k === 'salon') {
+    const s = step.salon;
+    screen = (
+      <SalonScreen salon={s} fav={favorites.includes(s.slug)} onBack={() => go({ k: 'salons' })} onToggleFav={() => toggleFav(s.slug)}
+        onSignup={() => go({ k: 'signup', salon: s })} onPoste={() => go({ k: 'poste', salon: s })} />
+    );
+  } else if (step.k === 'signup') {
+    screen = <ClientLoginScreen initialSlug={step.salon.slug} startPanel="signup" onBack={() => go({ k: 'salon', salon: step.salon })} />;
+  } else {
+    screen = <PostePinScreen initialSlug={step.salon.slug} onBack={() => go({ k: 'salon', salon: step.salon })} />;
+  }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.hero}>
-          <Ionicons name="briefcase-outline" size={30} color={t.blue} />
-          <Text style={styles.title}>The Barber One</Text>
-          <Text style={styles.sub}>Connectez-vous à votre espace habituel — la session s'ouvre sur le bon écran.</Text>
-        </View>
-
-        <TouchableOpacity style={styles.door} onPress={() => setDoor('admin')} accessibilityRole="button">
-          <Ionicons name="grid-outline" size={22} color={t.blue} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.doorTitle}>Dashboard</Text>
-            <Text style={styles.doorSub}>Espace de gestion du salon</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={t.grey} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.door} onPress={() => setDoor('client')} accessibilityRole="button">
-          <Ionicons name="person-outline" size={22} color={t.blue} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.doorTitle}>Espace client</Text>
-            <Text style={styles.doorSub}>Réservation, fidélité, cartes cadeaux</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={t.grey} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.door} onPress={() => setDoor('poste')} accessibilityRole="button">
-          <Ionicons name="cut-outline" size={22} color={t.blue} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.doorTitle}>Mon poste</Text>
-            <Text style={styles.doorSub}>Connexion coiffeur par code PIN</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={t.grey} />
-        </TouchableOpacity>
-      </ScrollView>
-    </SafeAreaView>
+    <View style={{ flex: 1, backgroundColor: n.bg }}>
+      <Animated.View style={{ flex: 1, opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }}>
+        {screen}
+      </Animated.View>
+    </View>
   );
 }
-
-const stylesFor = (t: Palette) =>
-  StyleSheet.create({
-    safe: { flex: 1, backgroundColor: t.bg },
-    content: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md },
-    hero: { marginTop: spacing.xl, marginBottom: spacing.sm, gap: 8 },
-    title: { color: t.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.6 },
-    sub: { color: t.grey, fontSize: 15, lineHeight: 21 },
-    door: {
-      backgroundColor: t.card,
-      borderColor: t.sep,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderRadius: radius.card,
-      padding: spacing.md + 2,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-    },
-    doorTitle: { color: t.ink, fontSize: 17, fontWeight: '600' },
-    doorSub: { color: t.grey, fontSize: 13.5 },
-  });

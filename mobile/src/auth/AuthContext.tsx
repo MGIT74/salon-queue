@@ -18,6 +18,7 @@ import {
   saveSession,
 } from './session';
 import { loginOwnerSalons } from '../api/endpoints';
+import { ApiError } from '../api/transport';
 
 export type AuthState = {
   /** Lancement effectué (sessions rechargées du SecureStore). */
@@ -29,7 +30,8 @@ export type AuthState = {
 };
 
 export type AuthContextValue = AuthState & {
-  loginAdmin(email: string, password: string): Promise<void>;
+  /** preferSlug : salon choisi dans l'annuaire — refusé si ce compte ne le gère pas. */
+  loginAdmin(email: string, password: string, preferSlug?: string): Promise<void>;
   loginBarber(salonSlug: string, pin: string): Promise<void>;
   loginClient(salonSlug: string, email: string, password: string): Promise<void>;
   /** « Mon compte » : changer de salon (web : salon-switch) — un compte = un salon. */
@@ -83,11 +85,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginAdminImpl = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, preferSlug?: string) => {
       const { salons } = await loginOwnerSalons(email.trim(), password);
+      const wanted = preferSlug ? salons.find((s) => s.slug === preferSlug) : undefined;
+      if (preferSlug && !wanted) throw new ApiError(403, "Ce compte ne gère pas ce salon. Vérifiez le salon choisi ou votre email.");
+      const first = wanted ?? salons[0];
       const session: AdminSession = {
         kind: 'admin',
-        salonSlug: salons[0]?.slug ?? '',
+        salonSlug: first?.slug ?? '',
         adminPassword: password,
         email: email.trim(),
         salons,
@@ -95,7 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await commit(session.salonSlug, [session]);
       setState((prev) => ({
         ...prev,
-        salonRef: session.salonSlug ? { slug: session.salonSlug, name: salons[0]?.name } : prev.salonRef,
+        salonRef: session.salonSlug ? { slug: session.salonSlug, name: first?.name } : prev.salonRef,
         admin: session,
       }));
     },

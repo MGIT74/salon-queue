@@ -22,14 +22,19 @@ const CGU_URL = 'https://thebarberone.com/cgu';
 const PRIVACY_URL = 'https://thebarberone.com/politique-de-confidentialite';
 const TERMS_MSG = "Merci d'accepter les conditions d'utilisation et la politique de confidentialité";
 
-export function ClientLoginScreen({ onBack }: { onBack: () => void }) {
+export function ClientLoginScreen({ onBack, initialSlug, startPanel }: {
+  onBack: () => void;
+  /** Salon déjà choisi dans l'annuaire : champ « Salon » caché. */
+  initialSlug?: string;
+  startPanel?: 'login' | 'signup';
+}) {
   const { salonRef, loginClient } = useAuth();
-  const [salonSlug, setSalonSlug] = useState(salonRef?.slug ?? '');
+  const [salonSlug, setSalonSlug] = useState(initialSlug ?? salonRef?.slug ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [panel, setPanel] = useState<Panel>('login');
+  const [panel, setPanel] = useState<Panel>(startPanel ?? 'login');
   const [notice, setNotice] = useState('');
 
   // Inscription
@@ -108,7 +113,7 @@ export function ClientLoginScreen({ onBack }: { onBack: () => void }) {
 
   const needsVerification = error instanceof ApiError && error.needsEmailVerification === true;
 
-  const salonField = (
+  const salonField = initialSlug ? null : (
     <LabeledField
       label="Salon (identifiant, ex. le-salon)"
       t={t}

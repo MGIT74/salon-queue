@@ -29,7 +29,28 @@ export type SalonPublicResponse = {
   currency: string;
   /** Ajouté par le serveur sans être consommé jusqu'ici (fuseau du salon). */
   timezone?: string;
+  /** Image de connexion de la plateforme (Super Admin) — photo de l'accueil. */
+  platform_login_image_url?: string | null;
+  /** Image de connexion propre au salon. */
+  login_image_url?: string | null;
+  website_url?: string | null;
+  legal?: { address?: string; phone?: string; email?: string; website?: string };
 };
+
+/** Un salon de l'annuaire public (GET /api/directory). */
+export type DirectorySalon = { slug: string; name: string; logo_url: string | null; photo_url: string | null; address: string; website_url: string | null };
+
+/** GET /api/directory — tous les salons actifs (infos publiques seulement), sans connexion. */
+export async function fetchDirectory(): Promise<{ ok: true; items: DirectorySalon[] }> {
+  return apiRequest({ path: 'api/directory', salonSlug: '' });
+}
+
+/** URL d'image du serveur (souvent relative, ex. /uploads/…) → URL complète. */
+export function absoluteUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  return apiBaseUrl().replace(/\/+$/, '') + (url.startsWith('/') ? url : `/${url}`);
+}
 
 export async function fetchSalonPublic(salonSlug: string): Promise<SalonPublicResponse> {
   const request: ApiRequest = { path: 'api/settings/public', salonSlug };

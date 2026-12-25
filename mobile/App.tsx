@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { setSchemeForTheme, themeFor } from './src/theme/theme';
 import Maquette from './maquette/Maquette';
 import { applyOrientationPolicy } from './src/utils/orientation';
+import { IntroSplash } from './src/components/IntroSplash';
 
 // Maquette de design (données fictives, aucun appel serveur) : modèle visuel des vrais écrans.
 // Par défaut l'app s'ouvre sur l'app branchée. Pour ouvrir la maquette :
@@ -25,6 +26,8 @@ function ConnectedApp() {
   useEffect(() => {
     void applyOrientationPolicy();
   }, []);
+  // Animation d'ouverture par-dessus l'app (une fois par lancement).
+  const [intro, setIntro] = useState(true);
   const palette = themeFor(scheme);
   setSchemeForTheme(palette.scheme);
 
@@ -33,6 +36,7 @@ function ConnectedApp() {
       <AuthProvider>
         <StatusBar style={palette.scheme === 'dark' ? 'light' : 'dark'} />
         <RootNavigator />
+        {intro ? <IntroSplash onDone={() => setIntro(false)} /> : null}
       </AuthProvider>
     </SafeAreaProvider>
   );
