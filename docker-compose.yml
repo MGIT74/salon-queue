@@ -35,6 +35,8 @@ services:
       # Carte de fidélité dans le téléphone (Google Wallet). Optionnelles (vides = fonction désactivée).
       GOOGLE_WALLET_ISSUER_ID: ${GOOGLE_WALLET_ISSUER_ID:-}
       GOOGLE_WALLET_KEY: ${GOOGLE_WALLET_KEY:-}
+      # Même chose pour l'iPhone (Apple Wallet).
+      APPLE_WALLET_PEM: ${APPLE_WALLET_PEM:-}
     ports:
       # Uniquement sur la boucle locale : seul le reverse proxy (nginx +
       # HTTPS) du serveur doit atteindre l'app, jamais Internet directement

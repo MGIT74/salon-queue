@@ -588,12 +588,16 @@ router.delete('/loyalty-cards/:id', requireAdmin, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-/* ---------- Carte de fidélité dans le téléphone (Google Wallet) : design propre à CE salon ---------- */
+/* ---------- Carte de fidélité dans le téléphone (Google Wallet, Apple Wallet) : design propre à CE salon ---------- */
 router.get('/wallet-design', requireAdmin, wrap(async (req, res) => {
   const wallet = require('../lib/wallet');
-  const [[d]] = await pool.query('SELECT enabled, title, color, band, hero_img, version, google_version, google_error, published_at FROM wallet_designs WHERE salon_id = ?', [req.salon.id]);
+  const apple = require('../lib/appleWallet');
+  const [[d]] = await pool.query('SELECT enabled, apple_strip IS NOT NULL AS iphone, title, color, band, hero_img, version, google_version, google_error, published_at FROM wallet_designs WHERE salon_id = ?', [req.salon.id]);
   const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM wallet_passes WHERE salon_id = ? AND google_created = 1', [req.salon.id]);
-  res.json({ ok: true, google: Boolean(wallet.googleConfig()), cards: Number(n.n), design: d ? {
+  const [[i]] = await pool.query('SELECT COUNT(DISTINCT w.account_id) AS n FROM wallet_apple_devices w JOIN wallet_passes p ON p.account_id = w.account_id WHERE p.salon_id = ?', [req.salon.id]);
+  const end = apple.certificateEnd();
+  res.json({ ok: true, google: Boolean(wallet.googleConfig()), cards: Number(n.n), apple: Boolean(apple.appleConfig()), apple_cards: Number(i.n), apple_end: end ? end.toISOString() : null, design: d ? {
+    iphone: Boolean(d.iphone),
     enabled: Boolean(d.enabled), title: d.title, color: d.color, band: d.band, hero: d.band === 'image' ? d.hero_img : null,
     published_at: utcIso(d.published_at), sent: d.google_version === d.version, error: d.google_error || null } : null });
 }));
@@ -612,8 +616,8 @@ router.post('/wallet-design/disable', requireAdmin, wrap(async (req, res) => {
 }));
 /** La caisse montre « Scanner une carte » seulement si ce salon a des cartes dans des téléphones ou les propose. */
 router.get('/wallet-scan', requireAdminOrBarber, wrap(async (req, res) => {
-  const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM wallet_passes WHERE salon_id = ? AND google_created = 1', [req.salon.id]);
-  res.json({ ok: true, enabled: Number(n.n) > 0 || await require('../lib/wallet').googleAvailable(req.salon.id) });
+  const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM wallet_passes WHERE salon_id = ? AND (google_created = 1 OR apple_state IS NOT NULL)', [req.salon.id]);
+  res.json({ ok: true, enabled: Number(n.n) > 0 || await require('../lib/wallet').googleAvailable(req.salon.id) || await require('../lib/appleWallet').appleAvailable(req.salon.id) });
 }));
 /** QR de la carte scanné en caisse : à qui est-elle ? (lecture seule, salon de la caisse uniquement) */
 router.get('/wallet-scan/:code', requireAdminOrBarber, wrap(async (req, res) => {
@@ -720,7 +724,7 @@ router.post('/loyalty-accounts/activate', requireAdminOrBarber, wrap(async (req,
     await sendLoyaltyActivation(req.salon.id, email, {
       clientName, cards: activated.map((c) => ({ name: c.name, rule: LC.ruleText(c) })),
       hasAccount: Boolean(acct), accountUrl: compteLink(req, { signup: !acct, email }),
-      walletUrl: await require('../lib/wallet').emailLink(req.salon.id, key).catch(() => null)
+      ...(await require('../lib/wallet').emailLinks(req.salon.id, key).catch(() => ({})))
     });
   } catch (err) {
     console.error('[fidélité] envoi email d\'activation échoué:', err.message);

@@ -655,7 +655,8 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
       <div id="loyalty-cards-list"></div>
       <!-- Carte dans le téléphone : seulement si le salon la propose (bouton officiel de Google). -->
       <div id="wallet-add" style="display:none;margin-top:16px;padding:8px 0">
-        <button type="button" id="wallet-google" onclick="addToGoogleWallet(this)" aria-label="Ajouter à Google Wallet" style="background:none;border:0;padding:0;cursor:pointer;display:block">
+        <button type="button" id="wallet-apple" onclick="addToWallet('apple', this)" style="display:none;height:48px;padding:0 24px;border:1px solid #a6a6a6;border-radius:10px;background:#000;color:#fff;font:600 16px/1 -apple-system,system-ui,sans-serif;cursor:pointer">Ajouter à Apple Wallet</button>
+        <button type="button" id="wallet-google" onclick="addToWallet('google', this)" aria-label="Ajouter à Google Wallet" style="background:none;border:0;padding:0;cursor:pointer;display:block">
           <img src="/vendor/add-to-google-wallet.png" alt="Ajouter à Google Wallet" width="264" height="48" style="display:block"></button>
         <div class="msg" style="margin:10px 0 0">Votre carte reste dans votre téléphone, vos points s'y mettent à jour tout seuls.</div>
       </div>
@@ -1430,10 +1431,10 @@ function applyLoyaltyArt() {
   });
 }
 
-function addToGoogleWallet(btn) {
+function addToWallet(kind, btn) {
   if (btn.disabled) return;
   btn.disabled = true; btn.style.opacity = '.5';
-  api('/api/client-auth/wallet/google', { method: 'POST' })
+  api('/api/client-auth/wallet/' + kind, { method: 'POST' })
     .then(function (r) { window.location.href = r.url; })
     .catch(function (e) { toast(e.message, true); })
     .then(function () { btn.disabled = false; btn.style.opacity = ''; });
@@ -1451,9 +1452,12 @@ function populateHome(d) {
   document.getElementById('loyalty-section').style.display = lcards.length ? 'block' : 'none';
   document.getElementById('loyalty-inactive-msg').style.display = lcards.length ? 'none' : 'block';
   renderLoyaltyCards(lcards);
-  // Google Wallet n'existe pas sur iPhone / iPad : bouton masqué là-bas.
+  // Seul le bouton du téléphone utilisé : Apple sur iPhone, Google ailleurs (aucun des deux n'existe sur iPad).
   var apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  document.getElementById('wallet-add').style.display = d.wallet && d.wallet.google && !apple ? 'block' : 'none';
+  var w = d.wallet || {}, onIphone = w.apple && /iPhone|iPod/.test(navigator.userAgent), onAndroid = w.google && !apple;
+  document.getElementById('wallet-apple').style.display = onIphone ? 'block' : 'none';
+  document.getElementById('wallet-google').style.display = onAndroid ? 'block' : 'none';
+  document.getElementById('wallet-add').style.display = onIphone || onAndroid ? 'block' : 'none';
 
   renderVisitCard(d.upcoming_appointments || [], d.recent_visits || []);
   renderGiftCards(d.gift_cards || []);

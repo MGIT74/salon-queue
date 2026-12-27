@@ -50,7 +50,7 @@ const queueRow = (id, name, mail, min) => sql(`INSERT INTO queue (id,salon_id,cl
     sql(`INSERT INTO clients (id,owner_id,salon_id,name,email,password_hash,email_verified) VALUES ('t211-c','o1','s1','Karim T211','karim@t211.fr','x',1);
       INSERT INTO client_sessions (token,client_id,expires_at) VALUES ('t211-jeton','t211-c',UTC_TIMESTAMP() + INTERVAL 1 DAY);
       INSERT INTO loyalty_accounts (id,owner_id,salon_id,card_id,client_key,client_name,recipient_email,points,activated_at) VALUES ('t211-a','o1','s1','${card.id}','karim@t211.fr','Karim T211','karim@t211.fr',1,NOW());`);
-    const pub = (o) => Object.assign({ title: 'Salon Test', color: '#14284B', band: 'rays', logo: PNG, hero: PNG }, o);
+    const pub = (o) => Object.assign({ title: 'Salon Test', color: '#14284B', band: 'rays', logo: PNG, hero: PNG, apple: { icon: PNG, logo: PNG, strip: PNG } }, o);
 
     console.log('\n[1] Éteint par défaut');
     let r = await on('GET', '/api/client-auth/me', null, C);
@@ -60,7 +60,7 @@ const queueRow = (id, name, mail, min) => sql(`INSERT INTO queue (id,salon_id,cl
 
     console.log('\n[2] Design');
     check('réservé à l\'admin', (await on('PUT', '/api/owner/wallet-design', pub())).s === 401 && (await on('GET', '/api/owner/wallet-design', null, B)).s === 401);
-    for (const [n, o] of [['couleur', { color: 'red' }], ['bandeau', { band: 'x' }], ['nom vide', { title: ' ' }], ['nom trop long', { title: 'x'.repeat(27) }], ['logo SVG', { logo: 'data:image/svg+xml;base64,AAAA' }], ['image absente', { hero: '' }], ['image trop lourde', { hero: 'data:image/png;base64,' + 'A'.repeat(2100000) }]])
+    for (const [n, o] of [['couleur', { color: 'red' }], ['bandeau', { band: 'x' }], ['nom vide', { title: ' ' }], ['nom trop long', { title: 'x'.repeat(27) }], ['logo SVG', { logo: 'data:image/svg+xml;base64,AAAA' }], ['image absente', { hero: '' }], ['images iPhone absentes', { apple: undefined }], ['bandeau iPhone en JPEG', { apple: { icon: PNG, logo: PNG, strip: 'data:image/jpeg;base64,AAAA' } }], ['image trop lourde', { hero: 'data:image/png;base64,' + 'A'.repeat(2100000) }]])
       check('refusé : ' + n, (await on('PUT', '/api/owner/wallet-design', pub(o), A)).s === 400);
     check('publié', (await on('PUT', '/api/owner/wallet-design', pub(), A)).s === 200);
     check('envoyé à Google', await until(() => G.classes['3388.salon_s1']));
@@ -121,7 +121,7 @@ const queueRow = (id, name, mail, min) => sql(`INSERT INTO queue (id,salon_id,cl
       let p = await page({ viewport: { width: 1280, height: 950 } }, '/dashboard.html?salon=test');
       await p.fill('#pw', 'adminpw'); await p.evaluate(() => doLogin()); await p.waitForTimeout(2500); await p.evaluate(() => setActiveTab('marketing')); await p.waitForTimeout(1500);
       const st = () => p.evaluate(() => ({ t: document.querySelector('.wd-status').textContent, b: document.querySelector('.wd-publish').textContent, dis: document.querySelector('.wd-publish').disabled }));
-      check('Marketing : design publié relu', /Publiée\. 1 carte ajoutée/.test((await st()).t) && (await st()).dis && await p.inputValue('#wd-title') === 'Salon Test' && await p.getAttribute('[data-color="#14284b"]', 'aria-pressed') === 'true', await st());
+      check('Marketing : design publié relu', /Publiée\. Android : 1 carte\. iPhone : compte Apple pas encore branché/.test((await st()).t) && (await st()).dis && await p.inputValue('#wd-title') === 'Salon Test' && await p.getAttribute('[data-color="#14284b"]', 'aria-pressed') === 'true', await st());
       await p.click('[data-band="image"]').catch(() => {});
       await p.setInputFiles('#wallet-box input[type=file]', path.join(__dirname, '../../public/vendor/add-to-google-wallet.png')); await p.waitForTimeout(500);
       await p.click('[data-color="#5c1622"]'); await p.fill('#wd-title', 'Barber T211');

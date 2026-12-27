@@ -231,6 +231,7 @@ const suite = [
   ['209-decaler-pour-placer.js', false, ['exit']],
   ['210-glisser-sans-fleches.js', false, ['exit']],
   ['211-carte-google-wallet.js', false, ['exit']],
+  ['212-carte-apple-wallet.js', false, ['exit']],
   ['204-supplement-nom-long-paye-avance.js', false, ['exit']],
 ];
 

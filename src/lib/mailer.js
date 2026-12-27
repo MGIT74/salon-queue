@@ -172,6 +172,7 @@ async function sendLoyaltyActivation(salonId, to, info) {
           `À chaque passage réglé, vous gagnez 1 point.\n${rules.join('\n')}\n\n` +
           `Suivre vos points\n${linked} ${follow}` + (url ? `\n${btn} : ${url}` : '') + `\n\n` +
           (info.walletUrl ? `Votre carte dans votre téléphone Android\nAjouter à Google Wallet : ${info.walletUrl}\n\n` : '') +
+          (info.walletAppleUrl ? `Votre carte dans votre iPhone\nAjouter à Apple Wallet : ${info.walletAppleUrl}\n\n` : '') +
           `Vos récompenses\n${rewards}\n\n${salon}`,
     html: `<p>Bonjour ${h(info.clientName)},</p>` +
           `<p>${h(intro)}</p>` +
@@ -179,7 +180,9 @@ async function sendLoyaltyActivation(salonId, to, info) {
           (rules.length > 1 ? '<ul>' + rules.map((r) => `<li>${h(r)}</li>`).join('') + '</ul>' : `<p>${h(rules[0])}</p>`) +
           `<p><strong>Suivre vos points</strong><br>${h(linked)} ${h(follow)}</p>` +
           (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">${h(btn)}</a></p>` : '') +
-          (info.walletUrl ? `<p><strong>Votre carte dans votre téléphone Android</strong><br>Vos points s'y mettent à jour tout seuls.</p><p><a href="${h(info.walletUrl)}" style="display:inline-block;background:#1f1f1f;color:#fff;text-decoration:none;padding:12px 20px;border-radius:99px;font-weight:600">Ajouter à Google Wallet</a></p>` : '') +
+          (info.walletUrl || info.walletAppleUrl ? `<p><strong>Votre carte dans votre téléphone</strong><br>Vos points s'y mettent à jour tout seuls.</p>` : '') +
+          (info.walletAppleUrl ? `<p>iPhone (à ouvrir sur votre iPhone)<br><a href="${h(info.walletAppleUrl)}" style="display:inline-block;background:#1f1f1f;color:#fff;text-decoration:none;padding:12px 20px;border-radius:99px;font-weight:600">Ajouter à Apple Wallet</a></p>` : '') +
+          (info.walletUrl ? `<p>Android<br><a href="${h(info.walletUrl)}" style="display:inline-block;background:#1f1f1f;color:#fff;text-decoration:none;padding:12px 20px;border-radius:99px;font-weight:600">Ajouter à Google Wallet</a></p>` : '') +
           `<p><strong>Vos récompenses</strong><br>${h(rewards)}</p>` +
           `<p>${h(salon)}</p>`
   });

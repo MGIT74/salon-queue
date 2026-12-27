@@ -1692,7 +1692,7 @@ CREATE TABLE IF NOT EXISTS wallet_passes (
   google_created TINYINT(1) NOT NULL DEFAULT 0,
   synced_points INT NOT NULL DEFAULT 0,
   synced_active TINYINT(1) NOT NULL DEFAULT 1,
-  synced_name VARCHAR(120) NOT NULL DEFAULT '',
+  synced_name VARCHAR(255) NOT NULL DEFAULT '',
   force_sync TINYINT(1) NOT NULL DEFAULT 0,
   attempts INT NOT NULL DEFAULT 0,
   next_try DATETIME NULL,
@@ -1702,4 +1702,24 @@ CREATE TABLE IF NOT EXISTS wallet_passes (
   UNIQUE KEY uniq_wallet_link (link_token),
   INDEX idx_wallet_salon (salon_id, google_created),
   FOREIGN KEY (salon_id) REFERENCES salons(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+ALTER TABLE wallet_passes MODIFY synced_name VARCHAR(255) NOT NULL DEFAULT '';
+
+-- Apple Wallet : images propres à l'iPhone (dessinées à la publication), suivi des cartes et iPhone abonnés aux mises à jour.
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'wallet_designs' AND column_name = 'apple_strip');
+SET @sql := IF(@c = 0, 'ALTER TABLE wallet_designs ADD COLUMN apple_icon MEDIUMTEXT NULL, ADD COLUMN apple_logo MEDIUMTEXT NULL, ADD COLUMN apple_strip MEDIUMTEXT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+-- apple_state : contenu de la dernière version annoncée (NULL = jamais téléchargée) ; apple_tag : sa date (ms) ; apple_push = 1 : iPhone à prévenir.
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'wallet_passes' AND column_name = 'apple_state');
+SET @sql := IF(@c = 0, 'ALTER TABLE wallet_passes ADD COLUMN apple_state VARCHAR(400) NULL, ADD COLUMN apple_tag BIGINT NOT NULL DEFAULT 0, ADD COLUMN apple_push TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN apple_attempts INT NOT NULL DEFAULT 0, ADD COLUMN apple_next_try DATETIME NULL, ADD COLUMN apple_error VARCHAR(255) NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS wallet_apple_devices (
+  device_id VARCHAR(100) NOT NULL,
+  account_id CHAR(36) NOT NULL,
+  push_token VARCHAR(200) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (device_id, account_id),
+  INDEX idx_wallet_device_account (account_id),
+  FOREIGN KEY (account_id) REFERENCES wallet_passes(account_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

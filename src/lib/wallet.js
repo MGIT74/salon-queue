@@ -1,6 +1,6 @@
 'use strict';
 
-// Carte de fidélité dans le téléphone (Google Wallet).
+// Carte de fidélité dans le téléphone : partie commune et Google Wallet (iPhone : appleWallet.js).
 // - Les points, paliers et récompenses restent dans notre base : le téléphone ne fait qu'afficher la carte.
 // - Un seul compte émetteur Google pour toute l'installation ; chaque salon publie SON design (wallet_designs).
 // - Rien n'est appelé pendant un encaissement. startWalletSync() compare, toutes les 10 s, les points de la base
@@ -175,18 +175,19 @@ async function googleSaveUrl(accountId) {
   }
 }
 
-/** Lien à mettre dans l'email d'activation (null si le salon ne propose pas la carte téléphone). */
-async function emailLink(salonId, clientKey) {
-  if (!(await googleAvailable(salonId))) return null;
+/** Liens à mettre dans l'email d'activation : { walletUrl (Google), walletAppleUrl }, vides si le salon ne propose pas la carte. */
+async function emailLinks(salonId, clientKey) {
+  const google = await googleAvailable(salonId), apple = await require('./appleWallet').appleAvailable(salonId);
+  if (!google && !apple) return {};
   const [[acc]] = await pool.query('SELECT id, salon_id FROM loyalty_accounts WHERE salon_id = ? AND client_key = ? AND activated_at IS NOT NULL ORDER BY updated_at DESC LIMIT 1', [salonId, clientKey]);
-  if (!acc) return null;
+  if (!acc) return {};
   const p = await passFor(acc), d = await designOf(salonId);
-  return d.base_url + '/api/wallet/google/' + p.link_token;
+  return { walletUrl: google ? d.base_url + '/api/wallet/google/' + p.link_token : null, walletAppleUrl: apple ? d.base_url + '/api/wallet/apple/' + p.link_token : null };
 }
 
 /** Récompenses modifiées dans Marketing : les cartes déjà ajoutées sont renvoyées. */
 async function touchOwner(ownerId) {
-  await pool.query('UPDATE wallet_passes p JOIN salons s ON s.id = p.salon_id SET p.force_sync = 1 WHERE s.owner_id = ? AND p.google_created = 1', [ownerId]);
+  await pool.query('UPDATE wallet_passes p JOIN salons s ON s.id = p.salon_id SET p.force_sync = 1, p.apple_state = IF(p.apple_state IS NULL, NULL, \'\') WHERE s.owner_id = ?', [ownerId]);
 }
 
 let running = false;
@@ -214,7 +215,9 @@ async function syncOnce() {
             await pool.query('UPDATE wallet_passes SET attempts = attempts + 1, next_try = ?, last_error = ? WHERE account_id = ?', [later(r.attempts), x.message, r.account_id]);
             continue;
           }
-          await pool.query('DELETE FROM wallet_passes WHERE account_id = ?', [r.account_id]);
+          // Encore dans un iPhone : la ligne reste, pour y griser aussi la carte.
+          if (r.apple_state !== null) await pool.query('UPDATE wallet_passes SET google_created = 0 WHERE account_id = ?', [r.account_id]);
+          else await pool.query('DELETE FROM wallet_passes WHERE account_id = ?', [r.account_id]);
         } else {
           if (!cards[r.salon_id]) cards[r.salon_id] = await LC.cardsForSalon(r.salon_id);
           await syncPass(conf, r, r, cards[r.salon_id].find((c) => c.id === r.card_id));
@@ -228,7 +231,12 @@ async function syncOnce() {
 
 function startWalletSync() {
   const every = Number(readEnv('WALLET_SYNC_MS')) || 10000;
-  setInterval(() => { syncOnce().catch((e) => console.error('[wallet] ' + e.message)); }, every).unref();
+  const apple = require('./appleWallet');
+  setInterval(() => {
+    syncOnce().catch((e) => console.error('[wallet] ' + e.message));
+    apple.syncApple().catch((e) => console.error('[wallet] ' + e.message));
+  }, every).unref();
+  console.log('[wallet] Apple Wallet : ' + (apple.appleConfig() ? 'branché (' + apple.appleConfig().passType + ')' : 'non configuré (APPLE_WALLET_PEM)'));
   console.log('[wallet] Google Wallet : ' + (googleConfig() ? 'branché' : 'non configuré (GOOGLE_WALLET_ISSUER_ID / GOOGLE_WALLET_KEY)'));
 }
 
@@ -245,11 +253,17 @@ async function saveDesign(salonId, body, baseUrl) {
     return v;
   };
   const logo = img(body.logo, 1000000, 'Logo'), hero = img(body.hero, 2000000, 'Bandeau');
+  // iPhone : images plus petites, toujours en PNG (demandé par Apple).
+  const iphone = [['icon', 'Icône iPhone'], ['logo', 'Logo iPhone'], ['strip', 'Bandeau iPhone']].map(([k, what]) => {
+    const v = img((body.apple || {})[k], 1600000, what);
+    if (!v.startsWith('data:image/png')) throw fail(400, what + ' : PNG attendu.');
+    return v;
+  });
   await pool.query(
-    `INSERT INTO wallet_designs (salon_id, enabled, title, color, band, logo_png, hero_img, base_url) VALUES (?, 1, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO wallet_designs (salon_id, enabled, title, color, band, logo_png, hero_img, base_url, apple_icon, apple_logo, apple_strip) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE enabled = 1, title = VALUES(title), color = VALUES(color), band = VALUES(band), logo_png = VALUES(logo_png), hero_img = VALUES(hero_img),
-       base_url = VALUES(base_url), version = version + 1, published_at = NOW(), google_attempts = 0, google_next_try = NULL, google_error = NULL`,
-    [salonId, title, body.color.toLowerCase(), body.band, logo, hero, baseUrl]);
+       base_url = VALUES(base_url), apple_icon = VALUES(apple_icon), apple_logo = VALUES(apple_logo), apple_strip = VALUES(apple_strip), version = version + 1, published_at = NOW(), google_attempts = 0, google_next_try = NULL, google_error = NULL`,
+    [salonId, title, body.color.toLowerCase(), body.band, logo, hero, baseUrl, ...iphone]);
 }
 
-module.exports = { googleConfig, googleAvailable, googleSaveUrl, emailLink, designOf, saveDesign, touchOwner, syncOnce, startWalletSync };
+module.exports = { googleConfig, googleAvailable, googleSaveUrl, emailLinks, passFor, fail, later, designOf, saveDesign, touchOwner, syncOnce, startWalletSync };

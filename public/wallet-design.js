@@ -1,7 +1,7 @@
 /**
- * Marketing › Carte sur téléphone (dashboard) : design de la carte Google Wallet du salon ouvert.
+ * Marketing › Carte sur téléphone (dashboard) : design de la carte Google Wallet et Apple Wallet du salon ouvert.
  * Couleur, bandeau (uni, rayures, rayons ou image), nom ; le logo vient de Réglages. Aperçu en direct, puis Publier.
- * Les deux images envoyées au serveur (logo rond, bandeau 1032 x 336) sont dessinées ici, dans le navigateur.
+ * Les images envoyées au serveur (logo, bandeau 1032 x 336, et leurs versions iPhone) sont dessinées ici, dans le navigateur.
  */
 (function () {
   // nom, fond de la carte, texte, couleur du bandeau
@@ -56,6 +56,11 @@
     }).catch(initials);
   }
 
+  /** Copie d'une image à la taille voulue, en PNG (seul format accepté par Apple). */
+  function resize(src, w, h) {
+    return load(src).then(function (i) { var c = canvas(w, h), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h); return c.toDataURL('image/png'); });
+  }
+
   function qr() {
     var d = '', r = 7, x, y;
     [[0, 0], [18, 0], [0, 18]].forEach(function (e) { d += 'M' + e[0] + ' ' + e[1] + 'h7v7h-7zM' + (e[0] + 1) + ' ' + (e[1] + 1) + 'v5h5v-5zM' + (e[0] + 2) + ' ' + (e[1] + 2) + 'h3v3h-3z'; });
@@ -65,12 +70,17 @@
 
   function status() {
     var d = S.saved;
-    if (S.dirty) return d && d.enabled ? 'Changements non publiés : les clients gardent l\'ancien design.' : 'Pas encore publiée : les clients ne voient rien.';
+    if (S.dirty && !(S.stale && d && d.enabled)) return d && d.enabled ? 'Changements non publiés : les clients gardent l\'ancien design.' : 'Pas encore publiée : les clients ne voient rien.';
     if (!d) return 'Pas encore publiée : les clients ne voient rien.';
+    if (d.enabled && !d.iphone) return 'Publiez à nouveau pour préparer aussi la carte iPhone.';
     if (!d.enabled) return 'Plus proposée aux clients. Les cartes déjà ajoutées restent dans leur téléphone.';
-    if (!S.google) return 'Design enregistré. Les clients ne voient rien tant que le compte Google Wallet n\'est pas branché.';
+    if (!S.google && !S.apple) return 'Design enregistré. Les clients ne voient rien tant que les comptes Google et Apple ne sont pas branchés.';
+    var end = S.appleEnd ? new Date(S.appleEnd) : null;
+    if (end && end - Date.now() < 30 * 864e5) return 'Certificat Apple ' + (end < Date.now() ? 'expiré' : 'à renouveler avant le ' + end.toLocaleDateString('fr-FR')) + ' : sans lui, plus de nouvelles cartes ni de mises à jour sur iPhone.';
+    var n = S.appleCards, ip = S.apple ? ' iPhone : ' + n + ' carte' + (n > 1 ? 's' : '') + '.' : ' iPhone : compte Apple pas encore branché.';
+    if (!S.google) return 'Publiée.' + ip + ' Android : compte Google pas encore branché.';
     if (d.error) return 'Google n\'a pas accepté le dernier envoi (' + d.error + '). Nouvel essai automatique.';
-    return (d.sent ? 'Publiée.' : 'Publiée, envoi à Google en cours.') + ' ' + S.cards + ' carte' + (S.cards > 1 ? 's' : '') + ' ajoutée' + (S.cards > 1 ? 's' : '') + '.';
+    return (d.sent ? 'Publiée.' : 'Publiée, envoi à Google en cours.') + ' Android : ' + S.cards + ' carte' + (S.cards > 1 ? 's' : '') + '.' + ip;
   }
 
   function paint() {
@@ -82,18 +92,18 @@
     q('.wd-img').style.display = S.band === 'image' ? '' : 'none';
     q('.wd-pos').style.display = S.source ? '' : 'none';
     q('.wd-reuse').style.display = S.loyaltyImage ? '' : 'none';
-    q('.wd-card').style.background = k[1]; q('.wd-card').style.color = k[2];
-    q('.wd-name').textContent = S.title || 'Nom de la carte';
+    var all = function (s, f) { box.querySelectorAll(s).forEach(f); };
+    all('.wd-card', function (e) { e.style.background = k[1]; e.style.color = k[2]; });
+    all('.wd-name', function (e) { e.textContent = S.title || 'Nom de la carte'; });
     var hero = S.band === 'image' ? S.image : drawBand(S.band);
-    q('.wd-hero').style.backgroundImage = hero ? 'url(' + hero + ')' : 'none';
-    q('.wd-hero').textContent = hero ? '' : 'Choisissez une image';
+    all('.wd-hero', function (e) { e.style.backgroundImage = hero ? 'url(' + hero + ')' : 'none'; e.textContent = hero ? '' : 'Choisissez une image'; });
     q('.wd-status').textContent = status();
     q('.wd-publish').disabled = !S.dirty || S.busy;
     q('.wd-publish').textContent = S.busy ? 'Publication…' : S.dirty ? 'Publier' : 'Publiée';
     q('.wd-off').style.display = S.saved && S.saved.enabled && !S.busy ? '' : 'none';
-    drawLogo().then(function (u) { if (n === seq) q('.wd-logo').style.backgroundImage = 'url(' + u + ')'; });
+    drawLogo().then(function (u) { if (n === seq) all('.wd-logo', function (e) { e.style.backgroundImage = 'url(' + u + ')'; }); });
   }
-  function set(o) { Object.assign(S, o, { dirty: true }); paint(); }
+  function set(o) { Object.assign(S, o, { dirty: true, stale: false }); paint(); }
 
   function pick(src) {
     return load(src).then(function (img) { document.getElementById('wd-y').value = 50; set({ source: img, image: crop(img, 50), band: 'image' }); })
@@ -102,8 +112,8 @@
 
   function build(box) {
     box.innerHTML =
-      '<h3>Carte sur téléphone (Google Wallet)</h3>' +
-      '<p class="hint">Le client garde sa carte de fidélité dans son téléphone Android. Ce design est propre à ce salon ; les points et les récompenses ne changent pas.</p>' +
+      '<h3>Carte sur téléphone (Google Wallet et Apple Wallet)</h3>' +
+      '<p class="hint">Le client garde sa carte de fidélité dans son téléphone. Ce design est propre à ce salon et sert pour Android et iPhone ; les points et les récompenses ne changent pas.</p>' +
       '<div class="wd-grid"><div class="wd-form">' +
         '<div><b>Couleur de la carte</b><div class="wd-colors">' + COLORS.map(function (c) { return '<button type="button" data-color="' + c[1] + '" aria-label="' + c[0] + '" title="' + c[0] + '" style="background:' + c[1] + '"></button>'; }).join('') + '</div></div>' +
         '<div><b>Bandeau</b><div class="wd-bands">' + BANDS.map(function (b) { return '<button type="button" data-band="' + b[0] + '"><span></span>' + b[1] + '</button>'; }).join('') + '</div></div>' +
@@ -117,7 +127,11 @@
       '</div><div><div class="wd-card"><div class="wd-top"><i class="wd-logo"></i><span class="wd-name"></span></div>' +
         '<div class="wd-line"><span>Points<b>7 / 10</b></span><span style="text-align:right">Client<b>Karim B.</b></span></div>' +
         '<div class="wd-qr"><i>' + qr() + '</i></div><div class="wd-hero"></div></div>' +
-        '<div class="hint" style="text-align:center;margin:10px 0 0">Aperçu, client d\'exemple. Google place lui-même les éléments.</div></div></div>';
+        '<div class="wd-cap">Android · Google Wallet</div></div>' +
+      '<div><div class="wd-card wd-ios"><div class="wd-top"><i class="wd-logo"></i><span class="wd-name"></span><span class="wd-pts">POINTS<b>7 / 10</b></span></div>' +
+        '<div class="wd-hero"></div><div class="wd-line"><span>CLIENT<b>Karim B.</b></span><span style="text-align:right">À 10 POINTS<b>−50 % coupe</b></span></div>' +
+        '<div class="wd-qr"><i>' + qr() + '</i></div></div><div class="wd-cap">iPhone · Apple Wallet</div></div></div>' +
+      '<div class="hint" style="margin:14px 0 0">Aperçus avec un client et une récompense d\'exemple. Google et Apple placent eux-mêmes les éléments.</div>';
     var file = box.querySelector('input[type=file]');
     box.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
@@ -141,7 +155,10 @@
     if (S.band === 'image' && !S.image) return toast('Choisissez une image pour le bandeau.', true);
     S.busy = true; paint();
     drawLogo().then(function (logo) {
-      return api('/api/owner/wallet-design', { method: 'PUT', body: { title: S.title, color: S.color, band: S.band, logo: logo, hero: S.band === 'image' ? S.image : drawBand(S.band) } });
+      var hero = S.band === 'image' ? S.image : drawBand(S.band);
+      return Promise.all([resize(logo, 87, 87), resize(logo, 100, 100), resize(hero, 750, 244)]).then(function (a) {
+        return api('/api/owner/wallet-design', { method: 'PUT', body: { title: S.title, color: S.color, band: S.band, logo: logo, hero: hero, apple: { icon: a[0], logo: a[1], strip: a[2] } } });
+      });
     }).then(function () { toast('Design publié'); return window.loadWalletDesign(); })
       .catch(function (e) { S.busy = false; paint(); toast(e.message, true); });
   }
@@ -155,7 +172,7 @@
     var box = document.getElementById('wallet-box'); if (!box) return Promise.resolve();
     return api('/api/owner/wallet-design').then(function (r) {
       var d = r.design;
-      S = { google: r.google, cards: r.cards, saved: d, dirty: !d || !d.enabled, busy: false, source: null,
+      S = { google: r.google, cards: r.cards, apple: r.apple, appleCards: r.apple_cards, appleEnd: r.apple_end, saved: d, stale: Boolean(d && !d.iphone), dirty: !d || !d.enabled || !d.iphone, busy: false, source: null,
         title: d ? d.title : String(currentSalonName || '').slice(0, 26), color: d ? d.color : COLORS[0][1], band: d ? d.band : 'plain', image: d ? d.hero : null,
         logo: currentSalonLogo, loyaltyImage: null };
       if (!box.firstChild) build(box);
