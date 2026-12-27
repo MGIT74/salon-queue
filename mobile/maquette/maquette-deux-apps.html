@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klikova & Klikova Pro — maquettes des 2 apps</title>
+<style>
+/* Deux apps, un seul code (mobile/) :
+   - Klikova (clients) : palette neutre noir & blanc validée sur l'accueil.
+   - Klikova Pro (coiffeurs, gérant) : design de l'app web (tokens public/app.css).
+   Données affichées = exemples. */
+:root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif}
+/* Klikova (neutre) */
+.k.dark{--bg:#0a0a0a;--card:#161616;--card2:#1f1f1f;--line:#2a2a2a;--ink:#fafafa;--grey:#8e8e93;--acc:#fafafa;--accInk:#0a0a0a;--ph1:#2b2b2b;--ph2:#1a1a1a;--ok:#30d158}
+.k.light{--bg:#f4f4f2;--card:#fff;--card2:#ededeb;--line:#e2e2df;--ink:#0a0a0a;--grey:#6e6e73;--acc:#0a0a0a;--accInk:#fafafa;--ph1:#d9d9d6;--ph2:#c4c4c0;--ok:#1e7e34}
+/* Klikova Pro (tokens du web) */
+.p.dark{--bg:#000;--card:#1c1c1e;--card2:#2c2c2e;--line:#38383a;--ink:#f5f5f7;--grey:#98989d;--acc:#0a84ff;--accInk:#fff;--blueSoft:#0a2540;--green:#30d158;--greenSoft:#0f2e19;--orange:#ff9f0a;--orangeSoft:#3a2706;--red:#ff453a;--redSoft:#3b0f0c;--ph1:#2b2b2b;--ph2:#1a1a1a}
+.p.light{--bg:#eef0f2;--card:#fff;--card2:#e4e5eb;--line:#d8d9de;--ink:#1d1d1f;--grey:#66666b;--acc:#0062c4;--accInk:#fff;--blueSoft:#e3eefb;--green:#1e7e34;--greenSoft:#e4f3e8;--orange:#b25000;--orangeSoft:#fdf0e1;--red:#c4001b;--redSoft:#fbe5e7;--ph1:#d9d9d6;--ph2:#c4c4c0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:#111;color:#f5f5f7;-webkit-font-smoothing:antialiased}
+body.lt{background:#dcdcd8;color:#111}
+.head{position:sticky;top:0;z-index:50;background:rgba(17,17,17,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.08);padding:14px 24px}
+body.lt .head{background:rgba(220,220,216,.86);border-color:rgba(0,0,0,.08)}
+.head-in{max-width:1760px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.head h1{font-size:19px;font-weight:700;letter-spacing:-.3px;margin-right:auto}
+.btn{font:600 14px var(--font);border:none;border-radius:99px;padding:9px 16px;background:#f5f5f7;color:#111;cursor:pointer;text-decoration:none}
+body.lt .btn{background:#111;color:#fff}
+.btn.o{background:transparent;color:inherit;border:1px solid currentColor}
+main{max-width:1760px;margin:0 auto;padding:22px 24px 80px}
+.intro{font-size:15px;opacity:.8;margin:0 0 18px;max-width:1060px;line-height:1.55}
+.app-h{display:flex;align-items:center;gap:14px;margin:34px 0 6px}
+.app-h .ic{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:22px;letter-spacing:-.5px}
+.app-h h2{font-size:26px;font-weight:700;letter-spacing:-.5px}
+.app-h p{font-size:14px;opacity:.7}
+.feat-list{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 20px}
+.feat-list span{font-size:13px;font-weight:600;border-radius:99px;padding:6px 12px;background:rgba(127,127,127,.2)}
+.screens{display:flex;flex-wrap:wrap;gap:34px 26px;align-items:flex-start}
+.shot{width:360px}
+.shot.wide{width:760px}
+.cap{font-size:14px;font-weight:700;margin:0 0 4px}
+.cap-sub{font-size:12.5px;opacity:.72;margin:0 0 10px;line-height:1.45;min-height:54px}
+.phone{width:360px;height:760px;border-radius:50px;background:#050505;padding:11px;box-shadow:0 24px 46px rgba(0,0,0,.35)}
+.tablet{width:760px;height:540px;border-radius:34px;background:#050505;padding:14px;box-shadow:0 24px 46px rgba(0,0,0,.35)}
+.screen{width:100%;height:100%;border-radius:40px;overflow:hidden;background:var(--bg);color:var(--ink);position:relative;display:flex;flex-direction:column;font-size:15px}
+.tablet .screen{border-radius:22px}
+.status{height:46px;flex:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 28px 6px;font-size:14px;font-weight:600;position:relative;z-index:6}
+.status .r{display:flex;gap:6px;align-items:center}
+.bat{width:22px;height:11px;border:1.5px solid currentColor;border-radius:4px;position:relative;opacity:.9}
+.bat:after{content:"";position:absolute;inset:1.5px;right:5px;background:currentColor;border-radius:1.5px}
+.home-ind{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:124px;height:5px;border-radius:3px;background:var(--ink);opacity:.85;z-index:9}
+svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sc{flex:1;overflow:hidden;padding:4px 16px 100px}
+.ph{position:relative;background:radial-gradient(120% 90% at 30% 20%,var(--ph1),transparent 70%),linear-gradient(160deg,var(--ph1),var(--ph2));overflow:hidden}
+.ph .lab{position:absolute;inset:0;display:grid;place-items:center;font-size:10.5px;letter-spacing:.4px;color:var(--grey);text-transform:uppercase}
+.t1{font-size:25px;font-weight:600;letter-spacing:-.5px;line-height:1.12;margin:6px 0 14px}
+.t2{font-size:18px;font-weight:600;letter-spacing:-.3px;margin:16px 2px 10px;display:flex;justify-content:space-between;align-items:baseline}
+.t2 span{font-size:13px;color:var(--grey);font-weight:500}
+.mute{color:var(--grey)}
+.card{background:var(--card);border-radius:20px;padding:14px}
+.row{display:flex;align-items:center;gap:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:8px 13px;background:var(--card);font-size:13.5px;font-weight:500;white-space:nowrap}
+.pill.on{background:var(--acc);color:var(--accInk);font-weight:600}
+.pill svg.i{width:15px;height:15px}
+.search{display:flex;align-items:center;gap:9px;background:var(--card);border-radius:99px;padding:12px 15px;color:var(--grey);font-size:15px;margin-bottom:12px}
+.search svg.i{width:17px;height:17px}
+.cta{background:var(--acc);color:var(--accInk);border-radius:99px;padding:14px;text-align:center;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:9px}
+.ghost{border:1px solid var(--line);border-radius:99px;padding:12px;text-align:center;font-weight:600;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px}
+.seg{display:flex;background:var(--bg);border-radius:99px;padding:4px}
+.seg div{flex:1;text-align:center;padding:9px 0;border-radius:99px;font-size:14px;font-weight:600;color:var(--grey)}
+.seg .on{background:var(--acc);color:var(--accInk)}
+.in{background:var(--bg);border-radius:99px;padding:12px 16px;font-size:15px;color:var(--grey);display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.in.v{color:var(--ink)}
+.in svg.i{width:16px;height:16px}
+.dock{position:absolute;left:16px;right:16px;bottom:22px;display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px;z-index:8;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.dock .on{display:flex;align-items:center;gap:7px;background:var(--acc);color:var(--accInk);border-radius:99px;padding:10px 15px;font-size:14px;font-weight:600}
+.dock .it{flex:1;display:grid;place-items:center;color:var(--grey);height:42px}
+.tag{font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 9px;display:inline-block}
+.chev{margin-left:auto;color:var(--grey);opacity:.6}
+.list{background:var(--card);border-radius:20px;overflow:hidden}
+.list .li{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.list .li+.li{border-top:1px solid var(--line)}
+.li .t{font-size:15px;font-weight:600}
+.li .s{font-size:12.5px;color:var(--grey);margin-top:1px}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none;color:#fff}
+.k .av{background:var(--card2);color:var(--ink)}
+
+/* Carte fidélité / Wallet */
+.loy{border-radius:22px;overflow:hidden;position:relative;height:200px;color:#fff;background:linear-gradient(135deg,#1c1c1c,#3a3a3a)}
+.loy .img{position:absolute;inset:0;opacity:.5;background:repeating-linear-gradient(115deg,rgba(255,255,255,.05) 0 14px,transparent 14px 28px)}
+.loy .in2{position:absolute;inset:0;padding:16px;display:flex;flex-direction:column}
+.loy .nm{font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.8}
+.loy .pts{font-size:40px;font-weight:700;letter-spacing:-1px;margin-top:auto}
+.loy .pts small{font-size:15px;font-weight:500;opacity:.8;margin-left:6px}
+.dots{display:flex;gap:6px;margin-top:8px}
+.dots i{width:18px;height:18px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6)}
+.dots i.f{background:#fff;border-color:#fff}
+.wbtn{display:flex;align-items:center;justify-content:center;gap:9px;background:#000;color:#fff;border-radius:12px;padding:12px;font-size:14.5px;font-weight:600;border:1px solid #333}
+.light .wbtn{border-color:#000}
+.wbtn .wi{width:26px;height:18px;border-radius:4px;background:linear-gradient(180deg,#3cb7ff 0 25%,#ffd60a 25% 50%,#ff453a 50% 75%,#30d158 75%)}
+.wbtn .gi{width:20px;height:20px;border-radius:50%;background:conic-gradient(#4285f4 0 25%,#34a853 0 50%,#fbbc05 0 75%,#ea4335 0)}
+.pass{border-radius:16px;overflow:hidden;background:#1a1a1a;color:#fff;margin:0 6px;box-shadow:0 20px 40px rgba(0,0,0,.5)}
+.pass .top{display:flex;justify-content:space-between;align-items:center;padding:14px 16px}
+.pass .strip{height:110px;position:relative;background:linear-gradient(135deg,#2b2b2b,#444)}
+.pass .f{display:flex;justify-content:space-between;padding:12px 16px}
+.pass .f div small{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;opacity:.6}
+.pass .f div b{font-size:17px}
+.qr{width:120px;height:120px;margin:10px auto 16px;background:#fff;border-radius:8px;padding:8px}
+.qr div{width:100%;height:100%;background:repeating-conic-gradient(#000 0 25%,#fff 0 50%) 0 0/16px 16px}
+
+/* Pro */
+.p .badge{min-width:20px;height:20px;border-radius:10px;background:var(--red);color:#fff;font-size:11.5px;font-weight:700;display:inline-grid;place-items:center;padding:0 5px}
+.st-w{background:var(--orangeSoft);color:var(--orange)}
+.st-c{background:var(--blueSoft);color:var(--acc)}
+.st-d{background:var(--greenSoft);color:var(--green)}
+.st-a{background:var(--redSoft);color:var(--red)}
+.chair{border-radius:20px;padding:16px;background:var(--card)}
+.chair .big{font-size:24px;font-weight:700;letter-spacing:-.4px}
+.timer{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.tabs{display:flex;gap:6px;margin:4px 0 12px}
+.tabs div{flex:1;text-align:center;border-radius:12px;padding:9px 0;background:var(--card);font-size:13.5px;font-weight:600;color:var(--grey)}
+.tabs .on{background:var(--acc);color:#fff}
+.glass{position:absolute;left:14px;right:14px;bottom:20px;height:62px;border-radius:31px;background:rgba(40,40,42,.72);backdrop-filter:blur(18px);display:flex;align-items:center;justify-content:space-around;z-index:8;border:1px solid rgba(255,255,255,.1)}
+.p.light .glass{background:rgba(255,255,255,.78);border-color:rgba(0,0,0,.06)}
+.glass div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--grey);font-weight:600}
+.glass .on{color:var(--acc)}
+.lock{position:absolute;inset:0;background:linear-gradient(180deg,#24324a,#0b0f18);color:#fff;display:flex;flex-direction:column;align-items:center;padding-top:70px}
+.lock .tm{font-size:72px;font-weight:600;letter-spacing:-2px}
+.notif{width:92%;background:rgba(255,255,255,.16);backdrop-filter:blur(14px);border-radius:20px;padding:12px;display:flex;gap:10px;margin-top:12px}
+.notif .ai{width:36px;height:36px;border-radius:9px;background:#0a84ff;display:grid;place-items:center;font-weight:800;font-size:12px;flex:none}
+.notif b{font-size:14px}
+.notif p{font-size:13px;opacity:.9;line-height:1.35}
+.cart{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.pay{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.pay div{background:var(--card2);border-radius:12px;padding:11px 0;text-align:center;font-size:13px;font-weight:600}
+.pay .on{background:var(--acc);color:#fff}
+/* Kiosque */
+.kio{flex:1;display:flex;flex-direction:column;padding:22px 30px}
+.kio h3{font-size:34px;font-weight:700;letter-spacing:-.8px;margin:6px 0 16px}
+.kgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.kgrid div{background:var(--card);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:4px;min-height:96px}
+.kgrid div b{font-size:17px}
+.kgrid div span{font-size:13px;color:var(--grey)}
+.kgrid .on{outline:3px solid var(--acc)}
+.kfoot{margin-top:auto;display:flex;gap:10px}
+
+.note{margin-top:34px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:18px 20px;max-width:1060px;line-height:1.55;font-size:14.5px}
+body.lt .note{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.15)}
+.note h3{font-size:16px;margin-bottom:8px}
+.note ol,.note ul{margin:8px 0 0 20px}
+.note li{margin-bottom:5px}
+</style>
+</head>
+<body>
+<div class="head"><div class="head-in">
+  <h1>Klikova & Klikova Pro — 2 apps, 1 seul code</h1>
+  <button class="btn o" onclick="toggleTheme()">Mode clair / sombre</button>
+</div></div>
+<main>
+  <p class="intro">Les deux apps sortent du même code (<code>mobile/</code>), avec deux icônes, deux noms et deux fiches sur l'App Store et le Play Store. <b>Klikova</b> sert aux clients et reprend le style noir & blanc validé sur l'accueil. <b>Klikova Pro</b> sert à l'équipe du salon et garde le design de l'app web. Les écrans déjà faits (agenda, fiche RDV…) y sont repris tels quels.</p>
+
+  <!-- ================= KLIKOVA ================= -->
+  <div class="app-h"><div class="ic" style="background:#fafafa;color:#0a0a0a">K</div><div><h2>Klikova · Clients</h2><p>Trouver un salon, réserver, suivre ses RDV, sa fidélité et sa carte dans Wallet.</p></div></div>
+  <div class="feat-list"><span>Annuaire et recherche géographique</span><span>Création de compte et connexion</span><span>Salon favori et changement de salon</span><span>Réservations et historique</span><span>Profil et points de fidélité</span><span>Carte Apple / Google Wallet</span></div>
+  <div class="screens" id="k-screens"></div>
+
+  <!-- ================= KLIKOVA PRO ================= -->
+  <div class="app-h"><div class="ic" style="background:#0a84ff;color:#fff">K<span style="font-size:12px;margin-left:1px">PRO</span></div><div><h2>Klikova Pro · Coiffeurs et gérant</h2><p>L'équipe du salon : poste, agenda, RDV, notifications, statuts clients, caisse et kiosque.</p></div></div>
+  <div class="feat-list"><span>Connexion professionnelle</span><span>Poste coiffeur et agenda</span><span>Gestion des rendez-vous</span><span>Notifications</span><span>Statuts clients</span><span>Caisse</span><span>Kiosque</span></div>
+  <div class="screens" id="p-screens"></div>
+
+  <div class="note">
+    <h3>Ce qu'il faut en plus du code de l'app (à valider)</h3>
+    <ol>
+      <li><b>Recherche « près de moi »</b> : il faut la position de chaque salon. Le gérant la règle une fois sur le web (adresse → position), et l'annuaire la renvoie. C'est un petit changement serveur.</li>
+      <li><b>Carte dans Apple Wallet / Google Wallet</b> : c'est le <b>serveur</b> qui fabrique et signe la carte, jamais l'app (aucune clé dans l'app).
+        <ul>
+          <li>Apple : un compte Apple Developer et un certificat « Pass Type ID ».</li>
+          <li>Google : un compte émetteur Google Wallet et un compte de service.</li>
+          <li>La carte se met à jour toute seule quand les points changent.</li>
+        </ul></li>
+      <li><b>Notifications (Pro)</b> : pour le nouveau RDV, l'annulation, le client arrivé au kiosque et le décalage. Le serveur doit envoyer les notifications push, et l'app enregistre le téléphone du coiffeur.</li>
+      <li><b>Création de compte client</b> : elle est masquée sur le web pour l'instant. Dans Klikova, on l'affiche ou on attend ?</li>
+      <li><b>Expo Go ne suffit plus pour tout</b> : Wallet, notifications et deux apps séparées demandent une « development build » (EAS) installée sur ton iPhone. Les écrans eux-mêmes restent testables dans Expo Go.</li>
+      <li><b>Kiosque</b> : borne d'enregistrement sur tablette, comme <code>kiosk.html</code> (« On vous fait quoi ? » → suppléments → produit → « À quel nom ? »). Elle s'ouvre depuis Klikova Pro et se verrouille en mode borne.</li>
+    </ol>
+  </div>
+</main>
+
+<script>
+var IC={
+  sci:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
+  pin:'<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+  search:'<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  nav:'<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/>',
+  heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+  user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  back:'<polyline points="15 18 9 12 15 6"/>',
+  arrow:'<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  chev:'<polyline points="9 18 15 12 9 6"/>',
+  mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/>',
+  lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  gift:'<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>',
+  swap:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
+  bell:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  card:'<rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/>',
+  list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+  tablet:'<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
+  key:'<circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/>',
+  plus:'<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  check:'<polyline points="20 6 9 17 4 12"/>',
+  x:'<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  map:'<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>'
+};
+function ic(n,st){return '<svg class="i" viewBox="0 0 24 24"'+(st?' style="'+st+'"':'')+'>'+IC[n]+'</svg>';}
+function status(white){return '<div class="status"'+(white?' style="color:#fff"':'')+'><span>9:41</span><span class="r">●●●● <span class="bat"></span></span></div>';}
+function phone(app,cap,sub,body,o){o=o||{};return '<div class="shot"><p class="cap">'+cap+'</p><p class="cap-sub">'+sub+'</p><div class="phone"><div class="screen '+app+' dark th">'+status(o.white)+body+'<div class="home-ind"'+(o.white?' style="background:#fff"':'')+'></div></div></div></div>';}
+function kdock(on){var it=[['grid','Salons'],['cal','RDV'],['star','Fidélité'],['user','Profil']];return '<div class="dock">'+it.map(function(x,i){return i===on?'<div class="on">'+ic(x[0])+x[1]+'</div>':'<div class="it">'+ic(x[0])+'</div>';}).join('')+'</div>';}
+function pbar(on){var it=[['grid','Poste'],['cal','Agenda'],['list','RDV'],['card','Caisse'],['bell','Alertes']];return '<div class="glass">'+it.map(function(x,i){return '<div'+(i===on?' class="on"':'')+'>'+ic(x[0])+x[1]+'</div>';}).join('')+'</div>';}
+
+/* ---------------- KLIKOVA ---------------- */
+var K=[];
+K.push(phone('k','① Annuaire + recherche géographique','Recherche par nom ou ville, bouton « Près de moi » qui trie par distance, petite carte repliable. Le salon favori est épinglé en haut.',
+ '<div class="sc"><div class="t1">Trouvez<br>votre salon</div>'+
+ '<div class="search">'+ic('search')+'Nom du salon, ville…</div>'+
+ '<div style="display:flex;gap:8px;margin-bottom:12px"><span class="pill on">'+ic('nav')+'Près de moi</span><span class="pill">'+ic('heart')+'Favoris</span><span class="pill">'+ic('map')+'Carte</span></div>'+
+ '<div class="ph" style="height:120px;border-radius:20px;margin-bottom:12px"><div class="lab">Carte des salons autour de vous</div>'+
+   '<div style="position:absolute;left:42%;top:40%;width:14px;height:14px;border-radius:50%;background:var(--acc);border:3px solid var(--bg)"></div><div style="position:absolute;left:62%;top:25%;width:12px;height:12px;border-radius:50%;background:var(--ink);opacity:.6"></div><div style="position:absolute;left:24%;top:62%;width:12px;height:12px;border-radius:50%;background:var(--ink);opacity:.6"></div></div>'+
+ '<div class="list">'+
+ [['TBO Oyonnax','Oyonnax','1,2 km',1],['TBO Valleiry','Valleiry','38 km',0],['Salon exemple','Ville','52 km',0]].map(function(s){return '<div class="li"><div class="ph" style="width:54px;height:54px;border-radius:14px;flex:none"></div><div style="min-width:0"><div class="t">'+s[0]+(s[3]?' <span class="tag" style="background:var(--card2);color:var(--ink);margin-left:4px">Favori</span>':'')+'</div><div class="s">'+s[1]+' · '+s[2]+'</div></div>'+ic('chev','margin-left:auto;opacity:.5')+'</div>';}).join('')+
+ '</div></div>'+kdock(0)));
+
+K.push(phone('k','② Le salon + connexion / création de compte','Photo, adresse, Appeler / Itinéraire, puis « Se connecter » ou « Créer un compte ». Le compte appartient à ce salon, comme aujourd\'hui. La case CGU est obligatoire.',
+ '<div class="ph" style="height:210px;margin-top:-46px;flex:none"><div class="lab">Photo du salon</div></div>'+
+ '<div class="sc" style="margin-top:-30px;position:relative">'+
+ '<div style="font-size:24px;font-weight:600;letter-spacing:-.5px">TBO Oyonnax</div><div class="mute" style="font-size:13.5px;display:flex;gap:5px;align-items:center;margin:2px 0 12px">'+ic('pin','width:14px;height:14px')+'Adresse du salon · 1,2 km</div>'+
+ '<div class="card"><div class="seg" style="margin-bottom:10px"><div>Se connecter</div><div class="on">Créer un compte</div></div>'+
+ '<div class="in v">'+ic('user')+'Eric Dokatel</div><div class="in v">'+ic('mail')+'eric@exemple.fr</div><div class="in">'+ic('lock')+'Mot de passe</div>'+
+ '<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--grey);margin:4px 6px 10px"><span style="width:18px;height:18px;border-radius:5px;background:var(--acc);flex:none;display:grid;place-items:center;color:var(--accInk)">'+ic('check','width:12px;height:12px;stroke-width:3')+'</span>J\'accepte les CGU et la politique de confidentialité</div>'+
+ '<div class="cta">Créer mon compte '+ic('arrow','width:16px;height:16px')+'</div></div>'+
+ '<div class="ghost" style="margin-top:10px">'+ic('cal')+'Réserver sans compte</div></div>'));
+
+K.push(phone('k','③ Mon espace — salon favori et changement de salon','En haut, le salon en cours avec « Changer de salon ». Ensuite le prochain RDV en grand, les raccourcis Réserver et Mes RDV, puis un aperçu des points.',
+ '<div class="sc"><div class="row" style="margin:4px 0 14px"><div class="ph" style="width:44px;height:44px;border-radius:12px"></div><div><div style="font-size:12px" class="mute">Mon salon</div><div style="font-weight:600;font-size:16px">TBO Oyonnax</div></div><span class="pill" style="margin-left:auto;background:var(--card2)">'+ic('swap')+'Changer</span></div>'+
+ '<div class="t1" style="font-size:23px">Bonjour Eric</div>'+
+ '<div class="card" style="background:var(--acc);color:var(--accInk)"><div style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;opacity:.7">Prochain rendez-vous</div><div style="font-size:24px;font-weight:700;letter-spacing:-.5px;margin-top:4px">Samedi 3 janv. · 10:30</div><div style="opacity:.75;margin-top:2px">Coupe + Barbe · avec Edvin</div>'+
+ '<div style="display:flex;gap:8px;margin-top:14px"><span class="pill" style="background:rgba(127,127,127,.25);color:inherit">'+ic('nav')+'Itinéraire</span><span class="pill" style="background:rgba(127,127,127,.25);color:inherit">'+ic('x')+'Annuler</span></div></div>'+
+ '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div class="card" style="display:flex;flex-direction:column;gap:6px">'+ic('plus')+'<b>Réserver</b><span class="mute" style="font-size:12.5px">Prestation, coiffeur, heure</span></div><div class="card" style="display:flex;flex-direction:column;gap:6px">'+ic('star')+'<b>7 points</b><span class="mute" style="font-size:12.5px">Plus que 3 pour un cadeau</span></div></div>'+
+ '</div>'+kdock(0)));
+
+K.push(phone('k','④ Réserver','Mêmes étapes que l\'espace client actuel : prestation (et suppléments), coiffeur ou « premier dispo », jour et heure, puis confirmation. Ici, l\'étape « jour et heure ».',
+ '<div class="sc"><div class="row" style="margin:4px 0 10px"><span class="pill">'+ic('back')+'</span><div style="font-size:13px" class="mute">Étape 3 sur 4</div></div>'+
+ '<div class="t1" style="font-size:23px">Quand ?</div>'+
+ '<div style="display:flex;gap:8px;margin-bottom:14px">'+['Sam 3','Dim 4','Lun 5','Mar 6','Mer 7'].map(function(d,i){return '<div style="flex:1;text-align:center;border-radius:16px;padding:10px 0;background:'+(i===0?'var(--acc)':'var(--card)')+';color:'+(i===0?'var(--accInk)':'var(--ink)')+'"><div style="font-size:11px;opacity:.7">'+d.split(' ')[0]+'</div><div style="font-weight:700;font-size:18px">'+d.split(' ')[1]+'</div></div>';}).join('')+'</div>'+
+ '<div style="font-size:13px;font-weight:600;margin:0 2px 8px" class="mute">Matin</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">'+['9:00','9:30','10:00','10:30','11:00','11:30'].map(function(h){return '<div style="text-align:center;border-radius:12px;padding:11px 0;font-weight:600;background:'+(h==='10:30'?'var(--acc)':'var(--card)')+';color:'+(h==='10:30'?'var(--accInk)':'var(--ink)')+'">'+h+'</div>';}).join('')+'</div>'+
+ '<div style="font-size:13px;font-weight:600;margin:14px 2px 8px" class="mute">Après-midi</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">'+['14:00','14:30','15:30','16:00'].map(function(h){return '<div style="text-align:center;border-radius:12px;padding:11px 0;font-weight:600;background:var(--card)">'+h+'</div>';}).join('')+'</div>'+
+ '<div class="cta" style="margin-top:18px">Continuer · Sam 3 à 10:30</div></div>'));
+
+K.push(phone('k','⑤ Mes réservations et historique','« À venir » avec Déplacer / Annuler (mêmes règles de délai que le serveur), et « Historique » avec tous les passages et ce qui a été payé.',
+ '<div class="sc"><div class="t1">Mes rendez-vous</div><div class="seg" style="background:var(--card);margin-bottom:14px"><div>À venir</div><div class="on">Historique</div></div>'+
+ '<div class="list">'+[['12 déc.','Coupe + Barbe','Edvin','28 €'],['14 nov.','Coupe','Adel','20 €'],['17 oct.','Coupe + Shampooing','Edvin','23 €'],['19 sept.','Barbe','Kerem','10 €']].map(function(r){return '<div class="li"><div style="width:46px;text-align:center"><div style="font-weight:700;font-size:16px">'+r[0].split(' ')[0]+'</div><div class="s">'+r[0].split(' ')[1]+'</div></div><div><div class="t">'+r[1]+'</div><div class="s">avec '+r[2]+'</div></div><div style="margin-left:auto;font-weight:600">'+r[3]+'</div></div>';}).join('')+'</div>'+
+ '<div class="ghost" style="margin-top:12px">'+ic('plus')+'Reprendre le même RDV</div></div>'+kdock(1)));
+
+K.push(phone('k','⑥ Fidélité + carte Wallet','La carte du salon avec son image entière, les points et le prochain palier, les cadeaux disponibles. Dessous : « Ajouter à Apple Wallet » sur iPhone, « Ajouter à Google Wallet » sur Android.',
+ '<div class="sc"><div class="t1">Ma fidélité</div>'+
+ '<div class="loy"><div class="img"></div><div class="in2"><div class="row"><div class="nm">TBO Oyonnax</div><span style="margin-left:auto;width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,255,255,.5);display:grid;place-items:center;font-size:13px;font-weight:700">i</span></div><div class="pts">7<small>/ 10 points</small></div><div class="dots">'+[1,1,1,1,1,1,1,0,0,0].map(function(f){return '<i'+(f?' class="f"':'')+'></i>';}).join('')+'</div></div></div>'+
+ '<div class="card" style="margin-top:12px;display:flex;gap:12px;align-items:center">'+ic('gift')+'<div><div style="font-weight:600">À 10 points : −20 % sur la prestation</div><div class="mute" style="font-size:12.5px">1 point par passage payé</div></div></div>'+
+ '<div class="wbtn" style="margin-top:14px"><span class="wi"></span>Ajouter à Apple Wallet</div>'+
+ '<div class="wbtn" style="margin-top:8px;background:#fff;color:#000;border-color:#ddd"><span class="gi"></span>Ajouter à Google Wallet</div>'+
+ '</div>'+kdock(2)));
+
+K.push(phone('k','⑦ La carte dans Wallet','Ce que le client voit dans Apple Wallet : logo et nom du salon, points, prochain cadeau et QR code. Le salon le scanne à la caisse. Les points se mettent à jour tout seuls.',
+ '<div style="flex:1;background:#000;padding:30px 10px 0">'+
+ '<div class="pass"><div class="top"><div class="row" style="gap:8px"><div style="width:30px;height:30px;border-radius:8px;background:#fff;color:#000;display:grid;place-items:center;font-size:10px;font-weight:800">TBO</div><b>TBO Oyonnax</b></div><div style="text-align:right"><small style="font-size:10px;opacity:.6;letter-spacing:1px">POINTS</small><div style="font-size:20px;font-weight:700">7</div></div></div>'+
+ '<div class="strip"><div style="position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:.5px;opacity:.5">IMAGE DE LA CARTE DU SALON</div></div>'+
+ '<div class="f"><div><small>Client</small><b>Eric Dokatel</b></div><div style="text-align:right"><small>Prochain cadeau</small><b>dans 3 passages</b></div></div>'+
+ '<div class="qr"><div></div></div></div>'+
+ '<p style="color:#8e8e93;font-size:12px;text-align:center;margin-top:14px">Klikova · mise à jour automatique</p></div>',{white:true}));
+
+K.push(phone('k','⑧ Profil','Nom, email, téléphone, les proches qu\'on peut réserver pour eux, les notifications de rappel, puis Déconnexion et suppression du compte.',
+ '<div class="sc"><div class="t1">Profil</div><div class="row" style="margin-bottom:16px"><div class="av" style="width:60px;height:60px;font-size:20px">ED</div><div><div style="font-weight:600;font-size:18px">Eric Dokatel</div><div class="mute" style="font-size:13px">Client de TBO Oyonnax</div></div></div>'+
+ '<div class="list">'+[['user','Mes informations','Nom, email, téléphone'],['heart','Mes proches','Réserver pour un enfant…'],['bell','Rappels de RDV','La veille et 2 h avant'],['swap','Changer de salon','2 salons sur ce compte']].map(function(r){return '<div class="li">'+ic(r[0])+'<div><div class="t">'+r[1]+'</div><div class="s">'+r[2]+'</div></div>'+ic('chev','margin-left:auto;opacity:.5')+'</div>';}).join('')+'</div>'+
+ '<div class="ghost" style="margin-top:14px">Se déconnecter</div><div style="text-align:center;color:#ff6b61;font-size:13.5px;margin-top:12px">Supprimer mon compte</div></div>'+kdock(3)));
+document.getElementById('k-screens').innerHTML=K.join('');
+
+/* ---------------- KLIKOVA PRO ---------------- */
+var P=[];
+P.push(phone('p','① Connexion professionnelle','Deux façons d\'entrer : <b>Gérant</b> avec email et mot de passe (accès complet), ou <b>Coiffeur</b> avec le code PIN du salon (son poste). Le salon se choisit après la connexion du gérant.',
+ '<div class="sc" style="display:flex;flex-direction:column;padding-top:40px"><div style="width:64px;height:64px;border-radius:16px;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:800;font-size:22px;margin:0 auto">K</div>'+
+ '<div style="text-align:center;font-size:24px;font-weight:700;margin-top:14px">Klikova Pro</div><div class="mute" style="text-align:center;font-size:14px;margin-bottom:22px">Espace équipe du salon</div>'+
+ '<div class="card"><div class="seg" style="background:var(--card2);margin-bottom:12px"><div class="on" style="background:var(--acc)">Gérant</div><div>Coiffeur (PIN)</div></div>'+
+ '<div class="in v" style="background:var(--card2)">'+ic('mail')+'gerant@exemple.fr</div><div class="in" style="background:var(--card2)">'+ic('lock')+'Mot de passe</div>'+
+ '<div class="cta" style="border-radius:12px;margin-top:6px">Se connecter</div><div style="text-align:center;font-size:13.5px;color:var(--acc);margin-top:12px">Mot de passe oublié ?</div></div></div>'));
+
+P.push(phone('p','② Poste coiffeur + statuts clients','Le client dans le fauteuil avec son chrono, puis la file avec un statut par client : <b>En attente</b>, <b>En cours</b>, <b>Terminé</b>, <b>Absent</b>. « Je prends » / « Commencer » / « Absent » comme sur le web.',
+ '<div class="sc"><div class="row" style="margin:2px 0 10px"><div class="av" style="background:#e5484d">E</div><div><div style="font-weight:600">Edvin</div><div class="mute" style="font-size:12.5px">TBO Oyonnax · Mon poste</div></div><span class="badge" style="margin-left:auto">3</span></div>'+
+ '<div class="chair"><div class="row"><span class="tag st-c">En cours</span><span class="mute" style="font-size:12.5px;margin-left:auto">Coupe + Barbe · 30 min</span></div><div class="big" style="margin-top:8px">Mounir B.</div><div class="timer" style="margin-top:2px">12:48</div>'+
+ '<div style="display:flex;gap:8px;margin-top:10px"><div class="cta" style="flex:1;border-radius:12px;padding:11px;font-size:14.5px">Terminer</div><div class="ghost" style="border-radius:12px;padding:11px;flex:none;width:96px">Note</div></div></div>'+
+ '<div class="t2">File d\'attente <span>3 clients</span></div><div class="list">'+
+ [['Karim','RDV 10:30 · Coupe','st-w','En attente'],['Lucas','Sans RDV · Barbe','st-w','En attente'],['Sami','RDV 9:30 · Coupe','st-a','Absent'],['Yanis','9:00 · Coupe','st-d','Terminé']].map(function(r){return '<div class="li"><div class="av" style="background:var(--card2);color:var(--ink)">'+r[0][0]+'</div><div><div class="t">'+r[0]+'</div><div class="s">'+r[1]+'</div></div><span class="tag '+r[2]+'" style="margin-left:auto">'+r[3]+'</span></div>';}).join('')+'</div></div>'+pbar(0)));
+
+P.push(phone('p','③ Agenda','L\'agenda déjà fait : colonnes des coiffeurs à leur couleur, zoom au curseur, glisser des colonnes, décalage de 5 min. Le coiffeur voit sa colonne en premier.',
+ '<div class="sc" style="padding-left:10px;padding-right:10px"><div class="row" style="margin:2px 6px 10px"><b style="font-size:20px">Samedi 3 janv.</b><span class="pill" style="margin-left:auto;background:var(--card2);font-size:12.5px">Jour</span></div>'+
+ '<div class="card" style="padding:0;overflow:hidden"><div style="display:flex;border-bottom:1px solid var(--line)"><div style="width:44px"></div>'+[['E','#e5484d','Edvin'],['A','#0a84ff','Adel'],['K','#30a46c','Kerem']].map(function(b){return '<div style="flex:1;padding:10px 6px;display:flex;gap:6px;align-items:center;border-left:1px solid var(--line)"><div class="av" style="width:24px;height:24px;font-size:11px;background:'+b[1]+'">'+b[0]+'</div><b style="font-size:13px">'+b[2]+'</b></div>';}).join('')+'</div>'+
+ '<div style="position:relative;height:430px">'+['9:00','10:00','11:00','12:00','13:00','14:00'].map(function(h,i){return '<div style="position:absolute;left:0;right:0;top:'+(i*76)+'px;border-top:1px solid var(--line)"><span style="position:absolute;left:6px;top:3px;font-size:11px;color:var(--grey)">'+h+'</span></div>';}).join('')+
+ [[0,0,60,'#e5484d','Yanis','Coupe'],[0,95,45,'#e5484d','Karim','Coupe + Barbe'],[1,30,70,'#0a84ff','Lucas','Coupe'],[2,140,50,'#30a46c','Nordine','Barbe'],[1,230,60,'#0a84ff','Sofiane','Coupe + Soin'],[0,250,80,'#e5484d','Mehdi','Coupe']].map(function(e){var w=(100-14)/3;return '<div style="position:absolute;left:calc(44px + '+e[0]+' * ((100% - 44px)/3) + 3px);width:calc((100% - 44px)/3 - 6px);top:'+e[1]+'px;height:'+e[2]+'px;border-radius:10px;padding:6px 8px;background:'+e[3]+'33"><b style="font-size:12.5px">'+e[4]+'</b><div style="font-size:11px;color:var(--grey)">'+e[5]+'</div></div>';}).join('')+
+ '<div style="position:absolute;left:44px;right:0;top:182px;height:2px;background:var(--red)"></div></div></div></div>'+pbar(1)));
+
+P.push(phone('p','④ Gestion des rendez-vous','La fiche RDV déjà faite : statut, client, décaler ±5 min, déplacer, modifier la prestation, note, historique, fidélité, annuler. Avec en plus la liste « À venir » et l\'ajout d\'un RDV.',
+ '<div class="sc"><div class="row" style="margin:2px 0 12px"><span class="pill" style="background:var(--card2)">'+ic('back')+'</span><b style="margin-left:6px">Rendez-vous</b><span class="tag st-c" style="margin-left:auto">Confirmé</span></div>'+
+ '<div class="card"><div class="row"><div class="av" style="background:#e5484d">K</div><div><div style="font-weight:700;font-size:18px">Karim A.</div><div class="mute" style="font-size:13px">+33 6 12 34 56 78</div></div></div>'+
+ '<div style="margin-top:12px;font-size:15px"><b>Sam 3 janv. · 10:30 – 11:15</b><div class="mute" style="font-size:13px">Coupe + Barbe · avec Edvin · 28 €</div></div>'+
+ '<div style="display:flex;gap:8px;margin-top:12px"><div class="ghost" style="flex:1;border-radius:12px;padding:10px">▲ −5 min</div><div class="ghost" style="flex:1;border-radius:12px;padding:10px">▼ +5 min</div></div></div>'+
+ '<div class="list" style="margin-top:12px">'+[['cal','Déplacer'],['grid','Modifier la prestation'],['list','Note interne'],['clock','Historique · 6 passages'],['star','Fidélité · 7 points']].map(function(r){return '<div class="li" style="color:var(--acc)">'+ic(r[0])+'<div class="t" style="color:var(--ink);font-weight:500">'+r[1]+'</div>'+ic('chev','margin-left:auto;opacity:.5')+'</div>';}).join('')+'</div>'+
+ '<div class="ghost" style="margin-top:12px;color:var(--red);border-color:var(--redSoft);border-radius:12px">Annuler le RDV</div></div>'+pbar(2)));
+
+P.push(phone('p','⑤ Notifications','Sur l\'écran verrouillé et dans l\'onglet Alertes : nouveau RDV, annulation, client arrivé au kiosque, RDV décalé, client absent. Le gérant choisit ce qu\'il reçoit, le coiffeur ne reçoit que les siens.',
+ '<div class="lock"><div style="font-size:16px;opacity:.85">samedi 3 janvier</div><div class="tm">10:24</div>'+
+ [['Nouveau rendez-vous','Karim A. · Sam 3 janv. 10:30 · Coupe + Barbe avec Edvin','maintenant'],['Client arrivé au kiosque','Lucas attend pour une Barbe (sans RDV)','il y a 2 min'],['Rendez-vous annulé','Sofiane · Lun 5 janv. 14:00 · créneau libéré','il y a 18 min']].map(function(n){return '<div class="notif"><div class="ai">K</div><div style="flex:1"><div class="row"><b>'+n[0]+'</b><span style="margin-left:auto;font-size:11.5px;opacity:.7">'+n[2]+'</span></div><p>'+n[1]+'</p></div></div>';}).join('')+'</div>',{white:true}));
+
+P.push(phone('p','⑥ Caisse','Les clients en attente d\'encaissement, puis le panier avec la prestation, les suppléments, les produits et la remise fidélité. Choix du mode de paiement, puis Encaisser. La clôture reste avec le PIN, comme sur le web.',
+ '<div class="sc"><div class="row" style="margin:2px 0 10px"><b style="font-size:22px">Caisse</b><span class="tag st-d" style="margin-left:auto">Ouverte</span></div>'+
+ '<div class="tabs"><div class="on">Encaisser</div><div>Vente</div><div>Crédit coiffeurs</div></div>'+
+ '<div class="list">'+[['Mounir B.','Edvin · Coupe + Barbe','28,00 €',1],['Yanis','Edvin · Coupe','20,00 €',0]].map(function(r){return '<div class="li" style="'+(r[3]?'background:var(--blueSoft)':'')+'"><div class="av" style="background:var(--card2);color:var(--ink)">'+r[0][0]+'</div><div><div class="t">'+r[0]+'</div><div class="s">'+r[1]+'</div></div><b style="margin-left:auto">'+r[2]+'</b></div>';}).join('')+'</div>'+
+ '<div class="card" style="margin-top:12px"><b>Mounir B.</b><div class="cart">'+[['Coupe','20,00 €'],['+ Barbe','8,00 €'],['Cire (produit)','12,00 €'],['Fidélité −20 % prestation','−5,60 €']].map(function(r){return '<div class="row" style="justify-content:space-between;font-size:14px;margin-bottom:6px"><span>'+r[0]+'</span><span>'+r[1]+'</span></div>';}).join('')+
+ '<div class="row" style="justify-content:space-between;font-size:20px;font-weight:700;margin-top:8px"><span>Total</span><span>34,40 €</span></div></div>'+
+ '<div class="pay"><div class="on">CB</div><div>Espèces</div><div>Autre</div></div><div class="cta" style="border-radius:12px;margin-top:10px">Encaisser 34,40 €</div></div></div>'+pbar(3)));
+document.getElementById('p-screens').innerHTML=P.join('')+
+ '<div class="shot wide"><p class="cap">⑦ Kiosque (tablette en mode borne)</p><p class="cap-sub">Lancé depuis Klikova Pro sur la tablette du salon, il reste en plein écran. Mêmes étapes que <code>kiosk.html</code> : « On vous fait quoi ? » → « Un petit plus ? » → « Un produit avec ça ? » → « À quel nom ? ». Le client arrive dans la file, et le coiffeur reçoit la notification.</p>'+
+ '<div class="tablet"><div class="screen p dark th"><div class="kio"><div class="row"><div style="width:40px;height:40px;border-radius:10px;background:var(--card2);display:grid;place-items:center;font-size:11px;font-weight:800">TBO</div><b style="font-size:17px">TBO Oyonnax</b><span class="mute" style="margin-left:auto;font-size:14px">Étape 1 sur 4 · Attente ~15 min</span></div>'+
+ '<h3>On vous fait quoi ?</h3><div class="kgrid">'+[['Coupe','20 € · 20 min',1],['Coupe + Barbe','28 € · 30 min',0],['Barbe','10 € · 15 min',0],['Coupe enfant','15 € · 20 min',0],['Dégradé','22 € · 25 min',0],['Soin','12 € · 15 min',0]].map(function(s){return '<div'+(s[2]?' class="on"':'')+'><b>'+s[0]+'</b><span>'+s[1]+'</span></div>';}).join('')+'</div>'+
+ '<div class="kfoot"><div class="ghost" style="width:160px;border-radius:14px">Retour</div><div class="cta" style="flex:1;border-radius:14px">Continuer · Coupe</div></div></div></div></div></div>';
+
+function toggleTheme(){
+  var dark=document.querySelector('.th').classList.contains('dark');
+  document.querySelectorAll('.th').forEach(function(s){s.classList.toggle('dark',!dark);s.classList.toggle('light',dark);});
+  document.body.classList.toggle('lt',dark);
+}
+</script>
+</body>
+</html>
