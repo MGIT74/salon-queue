@@ -653,6 +653,12 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
       <div class="eyebrow">Fidélité</div>
       <!-- Une carte par carte de fidélité activée (publiée par le salon) : visuel, points, paliers. -->
       <div id="loyalty-cards-list"></div>
+      <!-- Carte dans le téléphone : seulement si le salon la propose (bouton officiel de Google). -->
+      <div id="wallet-add" style="display:none;margin-top:16px;padding:8px 0">
+        <button type="button" id="wallet-google" onclick="addToGoogleWallet(this)" aria-label="Ajouter à Google Wallet" style="background:none;border:0;padding:0;cursor:pointer;display:block">
+          <img src="/vendor/add-to-google-wallet.png" alt="Ajouter à Google Wallet" width="264" height="48" style="display:block"></button>
+        <div class="msg" style="margin:10px 0 0">Votre carte reste dans votre téléphone, vos points s'y mettent à jour tout seuls.</div>
+      </div>
     </div>
     <div id="loyalty-inactive-msg" class="msg" style="display:none">
       Votre carte de fidélité n'est pas encore activée — demandez à votre coiffeur de l'activer lors de votre prochain passage.
@@ -1424,6 +1430,15 @@ function applyLoyaltyArt() {
   });
 }
 
+function addToGoogleWallet(btn) {
+  if (btn.disabled) return;
+  btn.disabled = true; btn.style.opacity = '.5';
+  api('/api/client-auth/wallet/google', { method: 'POST' })
+    .then(function (r) { window.location.href = r.url; })
+    .catch(function (e) { toast(e.message, true); })
+    .then(function () { btn.disabled = false; btn.style.opacity = ''; });
+}
+
 function populateHome(d) {
   document.getElementById('home-hello').textContent = 'Bonjour ' + d.profile.name;
   document.getElementById('pf-name').value = d.profile.name;
@@ -1436,6 +1451,9 @@ function populateHome(d) {
   document.getElementById('loyalty-section').style.display = lcards.length ? 'block' : 'none';
   document.getElementById('loyalty-inactive-msg').style.display = lcards.length ? 'none' : 'block';
   renderLoyaltyCards(lcards);
+  // Google Wallet n'existe pas sur iPhone / iPad : bouton masqué là-bas.
+  var apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  document.getElementById('wallet-add').style.display = d.wallet && d.wallet.google && !apple ? 'block' : 'none';
 
   renderVisitCard(d.upcoming_appointments || [], d.recent_visits || []);
   renderGiftCards(d.gift_cards || []);

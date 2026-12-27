@@ -610,6 +610,28 @@
 
   .who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 26px; }
   .who-label { font-size: 14px; color: var(--grey); }
+  /* Marketing : carte sur téléphone (wallet-design.js) */
+  .wd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; margin-top: 16px; }
+  .wd-form { display: flex; flex-direction: column; gap: 20px; }
+  .wd-form b { font-size: 14px; font-weight: 600; }
+  .wd-colors { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+  .wd-colors button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--sep); cursor: pointer; }
+  .wd-colors button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--blue); }
+  .wd-bands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  .wd-bands button { padding: 8px 8px 10px; border-radius: 12px; border: 2px solid transparent; background: var(--fill); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .wd-bands button[aria-pressed="true"] { border-color: var(--blue); }
+  .wd-bands span { display: block; height: 36px; border-radius: 8px; margin-bottom: 8px; background: var(--fill-2) center/cover; }
+  .wd-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .wd-pos { display: block; font-size: 14px; margin-top: 12px; } .wd-pos input { display: block; width: 100%; margin-top: 8px; accent-color: var(--blue); }
+  .wd-form .modal-input { margin: 8px 0 0; }
+  .wd-status { font-size: 14px; line-height: 1.45; color: var(--grey); }
+  .wd-card { width: 100%; max-width: 320px; margin: 0 auto; border-radius: 26px; overflow: hidden; box-shadow: 0 0 0 1px var(--sep), var(--shadow-lg); }
+  .wd-top { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid rgba(128,128,128,.35); font-size: 16px; font-weight: 500; }
+  .wd-logo { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; background: center/cover; box-shadow: 0 0 0 1px rgba(128,128,128,.5); }
+  .wd-line { display: flex; justify-content: space-between; padding: 16px 18px; font-size: 13px; } .wd-line b { display: block; font-size: 18px; }
+  .wd-qr { display: flex; justify-content: center; padding: 2px 0 20px; } .wd-qr i { background: #fff; border-radius: 16px; padding: 14px; display: flex; }
+  .wd-hero { aspect-ratio: 1032 / 336; background: center/cover; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  @media (max-width: 900px) { .wd-grid { grid-template-columns: minmax(0, 1fr); } .wd-bands { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .seg { display: flex; background: none; border-radius: 0; padding: 0; gap: 10px; flex-wrap: wrap; align-items: center; }
   .seg-avatar {
     width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; border: 2px solid transparent;
@@ -2283,6 +2305,9 @@
       <div id="lc-list"><div class="empty">Chargement…</div></div>
     </div>
 
+    <!-- Carte de fidélité dans le téléphone (Google Wallet) : écran construit par wallet-design.js. -->
+    <div class="card-box" id="wallet-box"></div>
+
     <div class="card-box">
       <h3>Design de la carte cadeau (compte client)</h3>
       <p class="hint">
@@ -3378,7 +3403,8 @@
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/daterange.js?v=4"></script>
-<script src="/scanner.js?v=1"></script>
+<script src="/scanner.js?v=2"></script>
+<script src="/wallet-design.js?v=1"></script>
 <script>
   // Le lien "Creer mon salon" n'a de sens que si l'inscription est ouverte sur
   // cette installation (fermee chez un client unique). Masque par defaut : s'il
@@ -6974,6 +7000,7 @@ var giftsPage = 1, giftsPerPage = 10;
 
 function loadMarketingTab() {
   loadLoyaltyCards();
+  loadWalletDesign();
 
   api('/api/owner/loyalty-accounts').then(function (r) {
     loyaltyAccountsDataAll = r.items;

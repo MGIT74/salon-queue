@@ -1661,3 +1661,45 @@ UPDATE sale_items si JOIN sales s ON s.id = si.sale_id
     ON e.salon_id = s.salon_id AND e.p = si.item_id
   SET si.item_id = e.full_id
   WHERE si.item_type = 'product' AND CHAR_LENGTH(si.item_id) = 36 AND NOT EXISTS (SELECT 1 FROM products x WHERE x.id = si.item_id);
+
+-- Carte de fidélité dans le téléphone (Google Wallet ; Apple Wallet ensuite). Les points restent dans loyalty_accounts :
+-- ces tables ne contiennent que le design publié par chaque salon et le suivi des cartes ajoutées (src/lib/wallet.js).
+CREATE TABLE IF NOT EXISTS wallet_designs (
+  salon_id CHAR(36) PRIMARY KEY,
+  enabled TINYINT(1) NOT NULL DEFAULT 0,
+  title VARCHAR(40) NOT NULL,
+  color CHAR(7) NOT NULL,
+  band VARCHAR(10) NOT NULL DEFAULT 'plain',
+  logo_png MEDIUMTEXT NOT NULL,
+  hero_img MEDIUMTEXT NOT NULL,
+  base_url VARCHAR(200) NOT NULL,
+  version INT NOT NULL DEFAULT 1,
+  published_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  google_version INT NOT NULL DEFAULT 0,
+  google_error VARCHAR(255) NULL,
+  google_attempts INT NOT NULL DEFAULT 0,
+  google_next_try DATETIME NULL,
+  FOREIGN KEY (salon_id) REFERENCES salons(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Une ligne par carte (compte de fidélité) dont le lien a été demandé. Pas de clé étrangère vers loyalty_accounts :
+-- si le compte est supprimé, il faut encore pouvoir désactiver la carte dans le téléphone.
+CREATE TABLE IF NOT EXISTS wallet_passes (
+  account_id CHAR(36) PRIMARY KEY,
+  salon_id CHAR(36) NOT NULL,
+  scan_code CHAR(20) NOT NULL,
+  link_token CHAR(32) NOT NULL,
+  google_created TINYINT(1) NOT NULL DEFAULT 0,
+  synced_points INT NOT NULL DEFAULT 0,
+  synced_active TINYINT(1) NOT NULL DEFAULT 1,
+  synced_name VARCHAR(120) NOT NULL DEFAULT '',
+  force_sync TINYINT(1) NOT NULL DEFAULT 0,
+  attempts INT NOT NULL DEFAULT 0,
+  next_try DATETIME NULL,
+  last_error VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_wallet_scan (scan_code),
+  UNIQUE KEY uniq_wallet_link (link_token),
+  INDEX idx_wallet_salon (salon_id, google_created),
+  FOREIGN KEY (salon_id) REFERENCES salons(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

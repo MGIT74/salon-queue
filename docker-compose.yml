@@ -32,6 +32,9 @@ services:
       # TRANSMETTRE ces variables au conteneur, sinon l'app ne les voit jamais. Optionnelles (vides = IA desactivee).
       N8N_CHAT_WEBHOOK_URL: ${N8N_CHAT_WEBHOOK_URL:-}
       AUTOMATION_API_KEY: ${AUTOMATION_API_KEY:-}
+      # Carte de fidélité dans le téléphone (Google Wallet). Optionnelles (vides = fonction désactivée).
+      GOOGLE_WALLET_ISSUER_ID: ${GOOGLE_WALLET_ISSUER_ID:-}
+      GOOGLE_WALLET_KEY: ${GOOGLE_WALLET_KEY:-}
     ports:
       # Uniquement sur la boucle locale : seul le reverse proxy (nginx +
       # HTTPS) du serveur doit atteindre l'app, jamais Internet directement

@@ -8,7 +8,7 @@ const requireAdminOrBarber = require('../middleware/barberAuth');
 const { hashPassword, verifyPassword } = require('../lib/password');
 const { sendLoyaltyActivation, sendGiftConfirmation, sendClientSecurityNotice, sendAdminEmailVerification } = require('../lib/mailer');
 const { clientKey } = require('../lib/queueMath');
-const { compteLink } = require('../lib/safeUrl');
+const { compteLink, fallbackOrigin } = require('../lib/safeUrl');
 const { isValidEmail, isValidPhone } = require('../lib/contact');
 const { logActivity } = require('../lib/activityLog');
 const { wrap } = require('../lib/wrap');
@@ -559,6 +559,7 @@ router.post('/loyalty-cards', requireAdmin, wrap(async (req, res) => {
 router.put('/loyalty-cards/:id', requireAdmin, wrap(async (req, res) => {
   try {
     await require('../lib/loyaltyCards').saveCard(req.ownerId, req.body || {}, req.params.id);
+    require('../lib/wallet').touchOwner(req.ownerId).catch((e) => console.error('[wallet] ' + e.message));
     logActivity(req.salon.id, 'loyalty_card', 'Carte de fidélité modifiée : ' + String(req.body.name || '').slice(0, 120));
     res.json({ ok: true });
   } catch (err) {
@@ -585,6 +586,50 @@ router.delete('/loyalty-cards/:id', requireAdmin, wrap(async (req, res) => {
   await pool.query('DELETE FROM loyalty_cards WHERE id = ?', [c.id]);
   logActivity(req.salon.id, 'loyalty_card', 'Carte de fidélité supprimée : ' + c.name);
   res.json({ ok: true });
+}));
+
+/* ---------- Carte de fidélité dans le téléphone (Google Wallet) : design propre à CE salon ---------- */
+router.get('/wallet-design', requireAdmin, wrap(async (req, res) => {
+  const wallet = require('../lib/wallet');
+  const [[d]] = await pool.query('SELECT enabled, title, color, band, hero_img, version, google_version, google_error, published_at FROM wallet_designs WHERE salon_id = ?', [req.salon.id]);
+  const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM wallet_passes WHERE salon_id = ? AND google_created = 1', [req.salon.id]);
+  res.json({ ok: true, google: Boolean(wallet.googleConfig()), cards: Number(n.n), design: d ? {
+    enabled: Boolean(d.enabled), title: d.title, color: d.color, band: d.band, hero: d.band === 'image' ? d.hero_img : null,
+    published_at: utcIso(d.published_at), sent: d.google_version === d.version, error: d.google_error || null } : null });
+}));
+router.put('/wallet-design', requireAdmin, wrap(async (req, res) => {
+  const wallet = require('../lib/wallet');
+  try { await wallet.saveDesign(req.salon.id, req.body || {}, fallbackOrigin(req)); }
+  catch (err) { if (err.status) return res.status(err.status).json({ error: err.message }); throw err; }
+  logActivity(req.salon.id, 'loyalty_card', 'Carte de fidélité sur téléphone : design publié');
+  res.json({ ok: true });
+}));
+// Ne plus la proposer : les cartes déjà ajoutées restent dans les téléphones et continuent de se mettre à jour.
+router.post('/wallet-design/disable', requireAdmin, wrap(async (req, res) => {
+  await pool.query('UPDATE wallet_designs SET enabled = 0 WHERE salon_id = ?', [req.salon.id]);
+  logActivity(req.salon.id, 'loyalty_card', 'Carte de fidélité sur téléphone : plus proposée aux clients');
+  res.json({ ok: true });
+}));
+/** La caisse montre « Scanner une carte » seulement si ce salon a des cartes dans des téléphones ou les propose. */
+router.get('/wallet-scan', requireAdminOrBarber, wrap(async (req, res) => {
+  const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM wallet_passes WHERE salon_id = ? AND google_created = 1', [req.salon.id]);
+  res.json({ ok: true, enabled: Number(n.n) > 0 || await require('../lib/wallet').googleAvailable(req.salon.id) });
+}));
+/** QR de la carte scanné en caisse : à qui est-elle ? (lecture seule, salon de la caisse uniquement) */
+router.get('/wallet-scan/:code', requireAdminOrBarber, wrap(async (req, res) => {
+  const [[a]] = await pool.query(
+    `SELECT la.id, la.card_id, la.client_key, la.client_name, la.points, la.activated_at, p.salon_id
+     FROM wallet_passes p JOIN loyalty_accounts la ON la.id = p.account_id WHERE p.scan_code = ?`, [String(req.params.code)]);
+  if (!a) return res.status(404).json({ error: 'Carte de fidélité inconnue.' });
+  if (a.salon_id !== req.salon.id) return res.status(409).json({ error: 'Cette carte est celle d\'un autre salon.' });
+  if (!a.activated_at) return res.status(409).json({ error: 'La carte de fidélité de ' + a.client_name + ' est désactivée.' });
+  const LC = require('../lib/loyaltyCards');
+  const card = (await LC.cardsForSalon(req.salon.id)).find((c) => c.id === a.card_id);
+  const [rows] = await pool.query(
+    "SELECT id, client_name, email, phone, status, paid_at FROM queue WHERE salon_id = ? AND status <> 'cancelled' AND checkin_at > UTC_TIMESTAMP() - INTERVAL 3 DAY", [req.salon.id]);
+  res.json({ ok: true, client_name: a.client_name, points: a.points,
+    tiers: card ? card.tiers.map((t) => ({ points: t.points, label: t.label, ready: a.points >= t.points })) : [],
+    queue_ids: rows.filter((r) => clientKey(r) === a.client_key).map((r) => r.id) });
 }));
 
 /**
@@ -674,7 +719,8 @@ router.post('/loyalty-accounts/activate', requireAdminOrBarber, wrap(async (req,
     const [[acct]] = await pool.query('SELECT id FROM clients WHERE salon_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1', [req.salon.id, email.toLowerCase()]);
     await sendLoyaltyActivation(req.salon.id, email, {
       clientName, cards: activated.map((c) => ({ name: c.name, rule: LC.ruleText(c) })),
-      hasAccount: Boolean(acct), accountUrl: compteLink(req, { signup: !acct, email })
+      hasAccount: Boolean(acct), accountUrl: compteLink(req, { signup: !acct, email }),
+      walletUrl: await require('../lib/wallet').emailLink(req.salon.id, key).catch(() => null)
     });
   } catch (err) {
     console.error('[fidélité] envoi email d\'activation échoué:', err.message);

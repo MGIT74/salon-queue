@@ -53,7 +53,8 @@ async function activateOnAccountCreation(salonId, { client_name, email, phone, a
 
   try {
     // Le compte vient d'être créé avec cet email : « Voir ma carte » (connexion).
-    await sendLoyaltyActivation(salonId, mail, { clientName: name, cards: created.map((c) => ({ name: c.name, rule: LC.ruleText(c) })), hasAccount: true, accountUrl });
+    await sendLoyaltyActivation(salonId, mail, { clientName: name, cards: created.map((c) => ({ name: c.name, rule: LC.ruleText(c) })), hasAccount: true, accountUrl,
+      walletUrl: await require('./wallet').emailLink(salonId, key).catch(() => null) });
   } catch (err) {
     console.error('[fidélité] envoi email d\'activation échoué:', err.message);
   }

@@ -1297,6 +1297,7 @@
         <div class="pending-section" id="pending-section" style="display:none">
           <div class="section-label" id="pending-label" style="display:none;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--grey);margin:22px 0 10px 2px">En attente d'encaissement</div>
           <div class="pending-list" id="pending-list"></div>
+          <button type="button" class="btn btn-soft advance-btn" id="wallet-scan-btn" onclick="openWalletScan()" style="margin-top:12px;display:none">Scanner une carte de fidélité</button>
           <button type="button" class="btn btn-soft advance-btn" id="advance-btn" onclick="openAdvancePicker()" style="margin-top:12px">Encaisser à l'avance un client de la file</button>
         </div>
       </div>
@@ -1531,6 +1532,7 @@
 <script src="/app.js?v=82"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
+<script src="/scanner.js?v=2"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script>requireSalonInUrl("Pour utiliser la caisse, ouvrez le lien de votre salon.");</script>
 <script>
@@ -5331,8 +5333,45 @@ document.addEventListener('keydown', function (e) {
   scanCatcher.focus();
 }, true);
 
+/* ---------- Carte de fidélité dans le téléphone (Google Wallet) ----------
+   Son QR contient 20 chiffres : aucun code-barres de produit n'est aussi long (14 au plus), donc pas de confusion.
+   Le scan est facultatif : il dit à qui est la carte et charge son ticket ; les points se comptent comme avant. */
+function openWalletScan() {
+  BarcodeScanner.open({ title: 'Carte de fidélité', tip: 'Visez le QR code sur le téléphone du client', square: true, onCode: function (code) {
+    if (/^\d{20}$/.test(code)) handleWalletCard(code); else toast('Ce n\'est pas une carte de fidélité.', true);
+  } });
+}
+function loadWalletScanButton() {
+  barberApi('/api/owner/wallet-scan').then(function (r) { document.getElementById('wallet-scan-btn').style.display = r.enabled ? '' : 'none'; }).catch(function () {});
+}
+function handleWalletCard(code) {
+  Promise.all([barberApi('/api/owner/wallet-scan/' + code), barberApi('/api/queue/pending-payment')]).then(function (r) {
+    var c = r[0];
+    pendingPayments = r[1].items; renderPendingList();
+    var mine = pendingPayments.filter(function (q) { return c.queue_ids.indexOf(q.id) !== -1; })[0];
+    // Même règle que la liste « À encaisser » : chacun son tour, sauf si le client est mis de côté puis repris.
+    var first = pendingPayments.filter(function (q) { return !q.deferred; })[0];
+    var gift = mine && !mine.prepaid && mine.gift_card && mine.gift_card.explicit;
+    var ok = mine && mine === first && !gift && !ticket.length;
+    var note = !mine ? 'Aucun passage à encaisser pour ce client.'
+      : gift ? 'Ce client a un cadeau à utiliser : voir « À encaisser ».'
+      : mine.deferred ? 'Son passage est mis de côté : reprenez-le dans « À encaisser ».'
+      : mine !== first ? 'Un autre client est à encaisser avant lui : voir « À encaisser ».'
+      : ticket.length ? 'Videz ou encaissez d\'abord le ticket en cours.'
+      : svcLabel(mine.service.name, mine.extras) + ' · ' + eur(mine.prepaid ? mine.balance_due_cents : mine.total_price_cents);
+    var overlay = _buildModal('<div class="modal-title">' + esc(c.client_name) + '</div>' +
+      '<div class="modal-message"><b style="font-size:20px;color:var(--ink)">' + c.points + ' point' + (c.points > 1 ? 's' : '') + '</b>' +
+      c.tiers.map(function (t) { return '<div style="margin-top:6px' + (t.ready ? ';color:var(--green);font-weight:600' : '') + '">' + t.points + ' points : ' + esc(t.label) + (t.ready ? ', disponible' : '') + '</div>'; }).join('') +
+      '<div style="margin-top:14px;color:var(--ink)">' + esc(note) + '</div></div>' +
+      '<div class="modal-actions"><button class="btn btn-soft" id="ws-close">Fermer</button>' + (ok ? '<button class="btn btn-primary" id="ws-go">Encaisser</button>' : '') + '</div>');
+    overlay.querySelector('#ws-close').onclick = function () { _closeModal(overlay); };
+    if (ok) overlay.querySelector('#ws-go').onclick = function () { _closeModal(overlay); if (mine.prepaid) useBalanceForTicket(mine.id); else usePendingForTicket(mine.id); };
+  }).catch(function (e) { toast(e.message, true); });
+}
+
 function handleScannedBarcode(code) {
   var product = catalog.products.find(function (p) { return p.barcode === code; });
+  if (!product && /^\d{20}$/.test(code)) { handleWalletCard(code); return; }
   if (!product) {
     toast('Aucun produit ne correspond à ce code (' + code + ')', true);
     return;
@@ -5352,7 +5391,7 @@ document.getElementById('cat-tabs').addEventListener('click', function (e) {
   currentCat = btn.dataset.cat;
   document.querySelectorAll('#cat-tabs button').forEach(function (b) { b.classList.toggle('on', b === btn); });
   applyCatView();
-  if (currentCat === 'pending') loadPendingPayments(); else if (currentCat === 'credit') loadCreditBalances(); else renderItemGrid();
+  if (currentCat === 'pending') { loadPendingPayments(); loadWalletScanButton(); } else if (currentCat === 'credit') loadCreditBalances(); else renderItemGrid();
 });
 
 /** Onglet « À encaisser » : la liste des encaissements en attente remplace la grille d'articles. */

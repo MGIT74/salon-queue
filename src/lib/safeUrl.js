@@ -54,4 +54,4 @@ function compteLink(req, opts) {
   return url;
 }
 
-module.exports = { safeBaseUrl, isAllowedHost, compteLink };
+module.exports = { safeBaseUrl, isAllowedHost, compteLink, fallbackOrigin };

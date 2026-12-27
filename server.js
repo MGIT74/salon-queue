@@ -125,6 +125,8 @@ app.use('/api/super', salonRoutes);
 // Annuaire public des salons (app mobile) — pas de salon précis, donc AVANT resolveSalon.
 app.use('/api/directory', directoryRoutes);
 app.use('/api/automation', automationRoutes);
+// Carte de fidélité dans le téléphone : images et liens publics, sans salon dans l'adresse.
+app.use('/api/wallet', require('./src/routes/wallet'));
 
 // Inscription d'un nouveau propriétaire de salon : crée son propre salon,
 // donc ne peut pas dépendre d'un salon déjà résolu.
@@ -181,6 +183,7 @@ app.listen(PORT, () => {
   if (process.env.CRON_WORKER !== '0') {
     startNotifyJob();
     startPurgeJob();
+    require('./src/lib/wallet').startWalletSync();
   }
 });
 }

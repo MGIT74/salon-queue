@@ -263,6 +263,16 @@ router.post('/reset-password', wrap(async (req, res) => {
  *   (jamais un RDV encore en cours - déjà couvert ci-dessus) -> pour
  *   re-réserver, plusieurs affichés, pas juste le dernier.
  */
+// Carte de fidélité dans le téléphone : lien « Ajouter à Google Wallet », signé à la demande.
+router.post('/wallet/google', requireClient, wrap(async (req, res) => {
+  const c = req.clientAccount;
+  const [[acc]] = await pool.query(
+    'SELECT id FROM loyalty_accounts WHERE salon_id = ? AND client_key = ? AND activated_at IS NOT NULL ORDER BY updated_at DESC LIMIT 1', [c.salon_id, clientKey({ email: c.email })]);
+  if (!acc) return res.status(404).json({ error: 'Votre carte de fidélité n\'est pas activée.' });
+  try { res.json({ ok: true, url: await require('../lib/wallet').googleSaveUrl(acc.id) }); }
+  catch (err) { if (err.status) return res.status(err.status).json({ error: err.message }); throw err; }
+}));
+
 // Visuel d'une carte de fidélité du client (à part de /me, qui est relu souvent).
 router.get('/loyalty-cards/:id/image', requireClient, wrap(async (req, res) => {
   const [[card]] = await pool.query(
@@ -387,6 +397,8 @@ router.get('/me', requireClient, wrap(async (req, res) => {
     profile: { name: c.name, email: c.email, phone: c.phone },
     relatives: relativeRows,
     loyalty_activated: loyaltyActivated,
+    // Bouton « Ajouter à Google Wallet » : compte Google branché + design publié par le salon + carte activée.
+    wallet: { google: loyaltyActivated && await require('../lib/wallet').googleAvailable(c.salon_id) },
     loyalty: loyaltyActivated ? Object.assign({ points: loyalty.points, rewards_available: loyalty.rewards_available },
       await (async () => { const t = await thresholdsForSalon(c.salon_id); return { thresholds: t, rewards: rewardsFor(loyalty.points, t) }; })()) : null,
     // Plusieurs cartes : seulement les cartes publiées que le client a activées (chacune avec ses points et ses paliers).
