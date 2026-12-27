@@ -133,6 +133,19 @@ svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .pay{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
 .pay div{background:var(--card2);border-radius:12px;padding:11px 0;text-align:center;font-size:13px;font-weight:600}
 .pay .on{background:var(--acc);color:#fff}
+.tc{flex:1;display:flex;min-height:0}
+.tc .col{display:flex;flex-direction:column;min-height:0;padding:14px}
+.tc .c1{width:260px;border-right:1px solid var(--line)}
+.tc .c2{flex:1;border-right:1px solid var(--line)}
+.tc .c3{width:280px}
+.tbar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);flex:none}
+.tbar .tabs{flex:none}
+.tbar .tabs div{flex:none;padding:8px 14px}
+.prod{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.prod div{background:var(--card);border-radius:14px;padding:10px;min-height:66px;display:flex;flex-direction:column;justify-content:space-between}
+.prod div b{font-size:13.5px}
+.prod div span{font-size:12px;color:var(--grey)}
+.prod .on{outline:2px solid var(--acc)}
 /* Kiosque */
 .kio{flex:1;display:flex;flex-direction:column;padding:22px 30px}
 .kio h3{font-size:34px;font-weight:700;letter-spacing:-.8px;margin:6px 0 16px}
@@ -329,6 +342,22 @@ P.push(phone('p','⑥ Caisse','Les clients en attente d\'encaissement, puis le p
  '<div class="row" style="justify-content:space-between;font-size:20px;font-weight:700;margin-top:8px"><span>Total</span><span>34,40 €</span></div></div>'+
  '<div class="pay"><div class="on">CB</div><div>Espèces</div><div>Autre</div></div><div class="cta" style="border-radius:12px;margin-top:10px">Encaisser 34,40 €</div></div></div>'+pbar(3)));
 document.getElementById('p-screens').innerHTML=P.join('')+
+ '<div class="shot wide" style="width:940px"><p class="cap">⑧ Caisse — version tablette</p><p class="cap-sub">Tout tient sur un écran, en 3 colonnes. À gauche, les clients en attente d\'encaissement et les onglets Encaisser / Vente / Crédit coiffeurs. Au milieu, les prestations, suppléments et produits à ajouter (avec Scanner). À droite, le ticket, la remise fidélité, le mode de paiement et « Encaisser ». La clôture se fait avec le code PIN, comme sur le web.</p>'+
+ '<div class="tablet" style="width:940px;height:640px"><div class="screen p dark th">'+
+ '<div class="tbar"><b style="font-size:18px">Caisse</b><span class="tag st-d">Ouverte</span><div class="tabs" style="margin:0 0 0 14px"><div class="on">Encaisser</div><div>Vente</div><div>Crédit coiffeurs</div></div><span class="mute" style="margin-left:auto;font-size:13px">TBO Oyonnax · sam. 3 janv.</span><div class="ghost" style="border-radius:10px;padding:7px 12px;font-size:13px">'+ic('lock','width:15px;height:15px')+'Clôture</div></div>'+
+ '<div class="tc">'+
+ '<div class="col c1"><div class="mute" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin:0 2px 8px">En attente · 3</div><div class="list">'+
+ [['Mounir B.','Edvin · Coupe + Barbe','28 €',1],['Yanis','Edvin · Coupe','20 €',0],['Karim A.','Adel · Coupe','20 €',0]].map(function(r){return '<div class="li" style="padding:10px;'+(r[3]?'background:var(--blueSoft)':'')+'"><div class="av" style="width:32px;height:32px;background:var(--card2);color:var(--ink)">'+r[0][0]+'</div><div style="min-width:0"><div class="t" style="font-size:14px">'+r[0]+'</div><div class="s">'+r[1]+'</div></div><b style="margin-left:auto;font-size:13.5px;white-space:nowrap">'+r[2]+'</b></div>';}).join('')+
+ '</div><div class="ghost" style="margin-top:10px;border-radius:12px;font-size:13px;padding:9px">'+ic('plus','width:15px;height:15px')+'Client sans passage</div></div>'+
+ '<div class="col c2"><div class="row" style="margin-bottom:10px"><div class="search" style="flex:1;margin:0;padding:9px 13px;font-size:14px">'+ic('search')+'Rechercher un article…</div><div class="ghost" style="border-radius:12px;padding:9px 12px;font-size:13px">Scanner</div></div>'+
+ '<div style="display:flex;gap:6px;margin-bottom:10px"><span class="pill on" style="padding:6px 12px;font-size:12.5px">Prestations</span><span class="pill" style="padding:6px 12px;font-size:12.5px">Suppléments</span><span class="pill" style="padding:6px 12px;font-size:12.5px">Produits</span></div>'+
+ '<div class="prod">'+[['Coupe','20,00 €',1],['Coupe + Barbe','28,00 €',0],['Barbe','10,00 €',0],['Coupe enfant','15,00 €',0],['Dégradé','22,00 €',0],['Soin','12,00 €',0],['Shampooing','3,00 €',0],['Contours','5,00 €',0],['Coloration','30,00 €',0]].map(function(a){return '<div'+(a[2]?' class="on"':'')+'><b>'+a[0]+'</b><span>'+a[1]+'</span></div>';}).join('')+'</div></div>'+
+ '<div class="col c3"><b style="font-size:16px">Mounir B.</b><div class="mute" style="font-size:12.5px">avec Edvin · 7 points</div><div class="cart" style="flex:1">'+
+ [['Coupe','20,00 €'],['+ Barbe','8,00 €'],['Cire (produit)','12,00 €'],['Fidélité −20 %','−5,60 €']].map(function(r){return '<div class="row" style="justify-content:space-between;font-size:13.5px;margin-bottom:7px"><span>'+r[0]+'</span><span>'+r[1]+'</span></div>';}).join('')+
+ '<div class="row" style="justify-content:space-between;font-size:12.5px;color:var(--acc);margin-top:4px"><span>+ Appliquer une remise</span></div></div>'+
+ '<div class="row" style="justify-content:space-between;font-size:22px;font-weight:700;margin:6px 0"><span>Total</span><span>34,40 €</span></div>'+
+ '<div class="pay" style="margin-top:4px"><div class="on">CB</div><div>Espèces</div><div>Autre</div></div><div class="cta" style="border-radius:12px;margin-top:10px">Encaisser 34,40 €</div></div>'+
+ '</div></div></div></div>'+
  '<div class="shot wide"><p class="cap">⑦ Kiosque (tablette en mode borne)</p><p class="cap-sub">Lancé depuis Klikova Pro sur la tablette du salon, il reste en plein écran. Mêmes étapes que <code>kiosk.html</code> : « On vous fait quoi ? » → « Un petit plus ? » → « Un produit avec ça ? » → « À quel nom ? ». Le client arrive dans la file, et le coiffeur reçoit la notification.</p>'+
  '<div class="tablet"><div class="screen p dark th"><div class="kio"><div class="row"><div style="width:40px;height:40px;border-radius:10px;background:var(--card2);display:grid;place-items:center;font-size:11px;font-weight:800">TBO</div><b style="font-size:17px">TBO Oyonnax</b><span class="mute" style="margin-left:auto;font-size:14px">Étape 1 sur 4 · Attente ~15 min</span></div>'+
  '<h3>On vous fait quoi ?</h3><div class="kgrid">'+[['Coupe','20 € · 20 min',1],['Coupe + Barbe','28 € · 30 min',0],['Barbe','10 € · 15 min',0],['Coupe enfant','15 € · 20 min',0],['Dégradé','22 € · 25 min',0],['Soin','12 € · 15 min',0]].map(function(s){return '<div'+(s[2]?' class="on"':'')+'><b>'+s[0]+'</b><span>'+s[1]+'</span></div>';}).join('')+'</div>'+
