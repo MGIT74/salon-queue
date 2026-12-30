@@ -1661,3 +1661,8 @@ UPDATE sale_items si JOIN sales s ON s.id = si.sale_id
     ON e.salon_id = s.salon_id AND e.p = si.item_id
   SET si.item_id = e.full_id
   WHERE si.item_type = 'product' AND CHAR_LENGTH(si.item_id) = 36 AND NOT EXISTS (SELECT 1 FROM products x WHERE x.id = si.item_id);
+
+-- Espèces : montant donné par le client (NULL = non demandé : anciennes ventes, carte). Rendu = reçu - part en espèces.
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sales' AND column_name = 'cash_received_cents');
+SET @sql := IF(@c = 0, 'ALTER TABLE sales ADD COLUMN cash_received_cents INT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
