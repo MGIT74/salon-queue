@@ -98,7 +98,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=67">
+<link rel="stylesheet" href="/app.css?v=68">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 480px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -907,7 +907,7 @@
   </button>
 </div>
 
-<script src="/app.js?v=85"></script>
+<script src="/app.js?v=86"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
@@ -3089,14 +3089,14 @@ function openPosteAddAppointment(dateStr, barberId) {
 
     '<div id="pa-step-service" style="display:none">' +
       '<div class="aa-step-title">Prestation</div>' +
-      '<div class="item-grid compact" id="pa-service-grid"></div>' +
+      '<div class="item-grid compact slim" id="pa-service-grid"></div>' +
     '</div>' +
 
     '<div id="pa-step-extras" style="display:none">' +
       '<button class="aa-back" onclick="paGoStep(\'service\')">‹ Retour</button>' +
       '<div class="aa-step-title" id="pa-extras-title">Suppléments (optionnels)</div>' +
       vitrineSearchHtml('pa-extras', 'Rechercher un supplément', "paFilter('extras')") +
-      '<div class="item-grid compact" id="pa-extras-grid"></div>' +
+      '<div class="item-grid compact slim" id="pa-extras-grid"></div>' +
       '<div class="items-empty" id="pa-extras-empty">Aucun résultat</div>' +
       '<div class="step-bar"><div class="step-summary" id="pa-extras-summary"></div>' +
       '<button class="btn btn-primary" style="width:100%" onclick="paExtrasNext()">Suivant</button></div>' +
@@ -3106,7 +3106,7 @@ function openPosteAddAppointment(dateStr, barberId) {
       '<button class="aa-back" onclick="paGoStep(\'datetime\')">‹ Retour</button>' +
       '<div class="aa-step-title">Un produit à acheter sur place ? (optionnel)</div>' +
       vitrineSearchHtml('pa-products', 'Rechercher un produit', "paFilter('products')") +
-      '<div class="item-grid compact" id="pa-products-grid"></div>' +
+      '<div class="item-grid compact slim" id="pa-products-grid"></div>' +
       '<div class="items-empty" id="pa-products-empty">Aucun résultat</div>' +
       '<div class="step-bar"><div class="step-summary" id="pa-products-summary"></div>' +
       '<button class="btn btn-primary" style="width:100%" onclick="paGoStep(\'client\')">Suivant</button></div>' +

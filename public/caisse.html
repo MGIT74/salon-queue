@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=67">
+<link rel="stylesheet" href="/app.css?v=68">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -1283,7 +1283,7 @@
           <button data-cat="pending" id="cat-tab-pending">À encaisser <span class="cat-badge" id="pending-tab-count" style="display:none"></span></button>
         </div>
         <div id="item-cats" style="display:none;gap:8px;flex-wrap:wrap;margin:0 0 10px"></div>
-        <div class="item-grid" id="item-grid"></div>
+        <div class="item-grid slim" id="item-grid"></div>
         <!-- Recharge du crédit produits d'un coiffeur : une ligne « Crédit produits · Prénom » sur le ticket. -->
         <div id="credit-section" style="display:none">
           <!-- Seul le coiffeur choisi dans les bulles du haut : sa carte (photo, nom, solde), puis les montants. -->
@@ -1528,7 +1528,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=85"></script>
+<script src="/app.js?v=86"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/autorefresh.js?v=3"></script>
@@ -4596,14 +4596,14 @@ function openCaisseAddAppointment(dateStr, barberId, prefTime) {
 
     '<div id="pa-step-service" style="display:none">' +
       '<div class="aa-step-title">Prestation</div>' +
-      '<div class="item-grid compact" id="pa-service-grid"></div>' +
+      '<div class="item-grid compact slim" id="pa-service-grid"></div>' +
     '</div>' +
 
     '<div id="pa-step-extras" style="display:none">' +
       '<button class="aa-back" onclick="paGoStep(\'service\')">‹ Retour</button>' +
       '<div class="aa-step-title" id="pa-extras-title">Suppléments (optionnels)</div>' +
       vitrineSearchHtml('pa-extras', 'Rechercher un supplément', "paFilter('extras')") +
-      '<div class="item-grid compact" id="pa-extras-grid"></div>' +
+      '<div class="item-grid compact slim" id="pa-extras-grid"></div>' +
       '<div class="items-empty" id="pa-extras-empty">Aucun résultat</div>' +
       '<div class="step-bar"><div class="step-summary" id="pa-extras-summary"></div>' +
       '<button class="btn btn-primary" style="width:100%" onclick="paExtrasNext()">Suivant</button></div>' +
@@ -4613,7 +4613,7 @@ function openCaisseAddAppointment(dateStr, barberId, prefTime) {
       '<button class="aa-back" onclick="paGoStep(\'datetime\')">‹ Retour</button>' +
       '<div class="aa-step-title">Un produit à acheter sur place ? (optionnel)</div>' +
       vitrineSearchHtml('pa-products', 'Rechercher un produit', "paFilter('products')") +
-      '<div class="item-grid compact" id="pa-products-grid"></div>' +
+      '<div class="item-grid compact slim" id="pa-products-grid"></div>' +
       '<div class="items-empty" id="pa-products-empty">Aucun résultat</div>' +
       '<div class="step-bar"><div class="step-summary" id="pa-products-summary"></div>' +
       '<button class="btn btn-primary" style="width:100%" onclick="paGoStep(\'client\')">Suivant</button></div>' +
