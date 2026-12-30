@@ -18,7 +18,7 @@ const { clientKey, recompute } = require('../lib/queueMath');
 const { sendAppointmentConfirmation, sendGroupAppointmentConfirmation, sendAppointmentCancelledByAdmin, sendAppointmentRescheduled, sendAppointmentServicesChanged, sendBookingCode, sendGiftCodeRenewed } = require('../lib/mailer');
 const { wrap } = require('../lib/wrap');
 const groupBooking = require('../lib/groupBooking');
-const { loadCatalog, offerFor, resolveOffer } = require('../lib/barberOffer');
+const { loadCatalog, offerFor, resolveOffer, keepOf } = require('../lib/barberOffer');
 const { serviceLabel, serviceNameSql } = require('../lib/extrasOnly');
 const { saleForPassage } = require('../lib/salePassage');
 const { discountsByQueueId } = require('../lib/saleDiscounts');
@@ -393,13 +393,9 @@ router.get('/availability', wrap(async (req, res) => {
   let extraIds = req.query.extras ? String(req.query.extras).split(',').filter(Boolean) : [];
   // Déplacement d'un RDV existant : ses suppléments à lui (durée réelle ; un RDV « supplément seul » n'a pas de
   // prestation, il était refusé avec « Choisissez au moins un supplément »).
-  if (req.query.exclude_appointment_id && !req.query.extras) {
-    const [own] = await pool.query(
-      `SELECT ae.extra_id FROM appointment_extras ae JOIN appointments a ON a.id = ae.appointment_id
-       WHERE ae.appointment_id = ? AND a.salon_id = ?`, [req.query.exclude_appointment_id, req.salon.id]);
-    extraIds = own.map((x) => x.extra_id);
-  }
-  const cat = await loadCatalog(req.salon.id, service_id, extraIds);
+  const keep = req.query.exclude_appointment_id ? await keepOf(req.salon.id, String(req.query.exclude_appointment_id)) : null;
+  if (keep && !req.query.extras) extraIds = keep.extra_ids;
+  const cat = await loadCatalog(req.salon.id, service_id, extraIds, null, keep);
   if (!cat.ok) return res.status(cat.status).json({ error: cat.error });
   var slotOpts = req.query.exclude_appointment_id ? { excludeAppointmentId: req.query.exclude_appointment_id } : {};
   // Reservation a plusieurs : creneaux deja retenus par les AUTRES personnes du groupe (cf. lib/groupBooking).
@@ -1938,6 +1934,7 @@ router.put('/:id/reschedule', requireAdminOrBarber, wrap(withBookingLock(async (
   const extraIds = extraLinks.map((e) => e.id);
   // Durée chez le coiffeur d'arrivée (son tarif personnalisé), et refus s'il ne fait pas cette prestation.
   const offer = await offerFor(finalBarberId, {
+    keep: { service_id: appt.service_id, barber_id: appt.barber_id, extra_ids: extraIds },
     service: { id: appt.service_id, duration_min: appt.duration_min, price_cents: 0 },
     extras: extraLinks.map((e) => ({ id: e.id, name: e.name, duration_min: e.duration_min, price_cents: 0 }))
   });
@@ -2009,6 +2006,7 @@ async function checkNudge(apptId, salonId, minutes, rdvSettings) {
   const [extraLinks] = await pool.query(
     'SELECT e.id, e.name, e.duration_min FROM appointment_extras ae JOIN extras e ON e.id = ae.extra_id WHERE ae.appointment_id = ?', [appt.id]);
   const offer = await offerFor(appt.barber_id, {
+    keep: { service_id: appt.service_id, barber_id: appt.barber_id, extra_ids: extraLinks.map((e) => e.id) },
     service: { id: appt.service_id, duration_min: appt.duration_min, price_cents: 0 },
     extras: extraLinks.map((e) => ({ id: e.id, name: e.name, duration_min: e.duration_min, price_cents: 0 }))
   });
@@ -2190,7 +2188,9 @@ router.put('/:id/services', requireAdminOrBarber, wrap(withBookingLock(async (re
   }
 
   const rdvSettings = await getSettings(req.salon.id);
-  const cat = await loadCatalog(req.salon.id, service_id, extrasIn);
+  // Un supplément retiré du catalogue mais déjà sur ce RDV ne bloque pas l'enregistrement.
+  const keep = await keepOf(req.salon.id, appt.id);
+  const cat = await loadCatalog(req.salon.id, service_id, extrasIn, null, keep);
   if (!cat.ok) return res.status(cat.status).json({ error: cat.error });
   const finalBarberId = (moving && req.body.barber_id) || appt.barber_id;
   if (!finalBarberId) return res.status(400).json({ error: 'Le coiffeur est requis' });
@@ -2222,8 +2222,7 @@ router.put('/:id/services', requireAdminOrBarber, wrap(withBookingLock(async (re
     if (!slots.includes(time) && !(await computeSlotsForBarber(finalBarberId, date, durationMin, rdvSettings, { skipLead: true, excludeAppointmentId: appt.id, atTime: time })).length) return res.status(409).json({ error: (await walkinRefusal(finalBarberId, date)) || "Ce créneau n'est plus disponible pour la nouvelle durée" });
   } else {
     // Durée actuelle chez ce coiffeur : si la nouvelle n'est pas plus longue, rien à vérifier.
-    const [oldExtras] = await pool.query('SELECT extra_id FROM appointment_extras WHERE appointment_id = ?', [appt.id]);
-    const oldCat = await loadCatalog(req.salon.id, appt.service_id, oldExtras.map((x) => x.extra_id));
+    const oldCat = await loadCatalog(req.salon.id, appt.service_id, keep.extra_ids, null, keep);
     const oldOffer = oldCat.ok ? await offerFor(finalBarberId, oldCat) : null;
     const oldDuration = oldOffer && oldOffer.ok ? oldOffer.durationMin : 0;
     if (durationMin > oldDuration) {

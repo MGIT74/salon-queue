@@ -230,6 +230,7 @@ const suite = [
   ['208-decaler-puis-ajouter.js', false, ['exit']],
   ['209-decaler-pour-placer.js', false, ['exit']],
   ['210-glisser-sans-fleches.js', false, ['exit']],
+  ['213-modifier-rdv-supplement-retire.js', false, ['exit']],
   ['204-supplement-nom-long-paye-avance.js', false, ['exit']],
 ];
 
