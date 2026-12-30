@@ -1374,6 +1374,7 @@ function vitrineCardHtml(kind, it, selected, onclick, opts) {
   if (isSvc) meta = formatMinutes(it.duration_min);
   else if (kind === 'extras' && Number(it.duration_min) > 0) meta = '+' + formatMinutes(it.duration_min);
   else if (kind === 'products' && it.stock_enabled && it.stock_quantity > 0 && (opts.stock || it.stock_quantity <= 3)) meta = opts.stock ? it.stock_quantity + ' en stock' : 'Plus que ' + it.stock_quantity;
+  if (it.retired) meta += (meta ? ' · ' : '') + 'plus proposé';
   var price = (kind === 'extras' ? '+' : '') + (it.price_from ? 'dès ' : '') + eur(it.price_cents);
   var action = (isSvc && !opts.add) ? '' : out ? '<span class="item-out">Épuisé</span>' : '<span class="item-add">' + VITRINE_PLUS_SVG + VITRINE_CHECK_SVG + '</span>';
   var on = !out && selected;
@@ -2075,6 +2076,15 @@ function openApptServicesEditor(a, cfg) {
   var extOffer = target ? barberItems(target, 'extras', cfg.extras || []) : (cfg.extras || []);
   var prodOffer = (cfg.products || []).filter(function (p) { return p.online_bookable !== 0; });
   var pr = a.pricing || {};
+  // Déjà sur ce RDV mais plus au catalogue (retiré, ou plus fait par ce coiffeur) : montré quand même, coché, pour
+  // pouvoir l'enlever ou le garder. Une fois enlevé et enregistré, il n'est plus proposé.
+  (pr.extras || []).slice().reverse().forEach(function (x) {
+    if (!x.id || extOffer.some(function (e) { return String(e.id) === String(x.id); })) return;
+    extOffer = [{ id: String(x.id), name: x.name, price_cents: x.price_cents, duration_min: x.duration_min, retired: true }].concat(extOffer);
+  });
+  if (a.service_id && pr.service_duration_min && !svcOffer.some(function (s) { return String(s.id) === String(a.service_id); })) {
+    svcOffer = [{ id: String(a.service_id), name: a.service_name || 'Prestation actuelle', price_cents: pr.service_price_cents, duration_min: pr.service_duration_min, retired: true }].concat(svcOffer);
+  }
   var startTime = String(a.scheduled_at).slice(11, 16), dateStr = String(a.scheduled_at).slice(0, 10);
   var oldDur = Number(pr.total_duration_min || a.duration_min || 0);
   var state = {
