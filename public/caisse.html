@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=70">
+<link rel="stylesheet" href="/app.css?v=71">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -1059,6 +1059,8 @@
   .receipt-box .rlegal-line { font-size: 10.5px; color: #444; line-height: 1.5; }
   .receipt-box .rvathead { font-weight: 700; font-size: 11px; }
   .tpe-paid-btn { display: block; width: 100%; margin-top: 12px; background: none; border: 0; padding: 8px; font: inherit; font-size: 14px; font-weight: 600; color: var(--blue); text-decoration: underline; cursor: pointer; }
+  .receipt-box .rgive { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid #d5d5da; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .receipt-box .rgive span { font-size: 18px; font-weight: 600; } .receipt-box .rgive strong { font-size: 38px; line-height: 1; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
   .receipt-box .rgift-cut { text-align: center; color: #888; font-size: 12px; margin: 14px 0 10px; }
   .receipt-box .rgift-code { text-align: center; font-weight: 800; font-size: 26px; letter-spacing: 4px; margin: 6px 0; }
   .receipt-box .rline span { flex: 1; text-align: right; }
@@ -1097,7 +1099,7 @@
       position: fixed; top: 0; left: 0; width: 80mm; max-width: none;
       box-shadow: none; border-radius: 0; padding: 4mm; font-size: 12px;
     }
-    .receipt-actions { display: none; }
+    .receipt-actions, .receipt-box .rgive { display: none; }
   }
 
   /* --- Ticket Z (clôture de caisse imprimable) - identique a dashboard.html --- */
@@ -1532,7 +1534,7 @@
 <script src="/app.js?v=86"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
-<script src="/cash-change.js?v=2"></script>
+<script src="/cash-change.js?v=3"></script>
 <script src="/scanner.js?v=2"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script>requireSalonInUrl("Pour utiliser la caisse, ouvrez le lien de votre salon.");</script>
@@ -7033,12 +7035,10 @@ function finalizeSale(saleCtx) {
       code: r.gift.code, recipient_name: saleCtx.gift && saleCtx.gift.recipient_name,
       items: saleCtx.soldTicket, amount_cents: saleCtx.total
     } : null;
-    showReceipt(saleCtx.soldTicket, saleCtx.total, saleCtx.method, { ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, cashReceived: saleCtx.cashReceived, gift: giftCoupon, discount: saleCtx.discount });
-    // Monnaie : le montant à rendre reste en grand à l'écran jusqu'à « C'est rendu » (par-dessus le reçu).
-    if (saleCtx.cashReceived != null && saleCtx.cashReceived > saleCtx.cashDue) {
-      if (saleCtx.method === 'partage') openCashDrawerOnCash();   // le tiroir a pu être refermé pendant le paiement carte
-      CashChange.give(saleCtx.cashDue, saleCtx.cashReceived);
-    }
+    // Monnaie : rappelée en haut du reçu juste après la vente (à l'écran seulement, pas sur le ticket imprimé ni réaffiché).
+    var toGive = saleCtx.cashReceived != null ? Math.max(0, saleCtx.cashReceived - saleCtx.cashDue) : 0;
+    showReceipt(saleCtx.soldTicket, saleCtx.total, saleCtx.method, { ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, cashReceived: saleCtx.cashReceived, gift: giftCoupon, discount: saleCtx.discount, toGive: toGive });
+    if (toGive && saleCtx.method === 'partage') openCashDrawerOnCash();   // le tiroir a pu être refermé pendant le paiement carte
     // Si un cadeau a été créé, on avertit toujours le coiffeur si l'email
     // du code n'est pas parti (SMTP non configuré, panne...) - sans ça,
     // le client repart sans son code et personne ne s'en aperçoit avant
@@ -7322,7 +7322,7 @@ function showReceipt(lines, total, method, opts) {
     ? '<div class="rsep"></div><div class="rlegal-line" style="text-align:center">' + footerParts.join('<br>') + '</div>'
     : '';
 
-  var html = headHtml + metaHtml + itemsHtml + summaryHtml + vatHtml + paymentHtml + footerHtml +
+  var html = (opts.toGive > 0 ? '<div class="rgive"><span>À rendre</span><strong>' + eur(opts.toGive) + '</strong></div>' : '') + headHtml + metaHtml + itemsHtml + summaryHtml + vatHtml + paymentHtml + footerHtml +
     '<div class="rlegal-line" style="text-align:center;margin-top:10px">Merci de votre visite</div>' +
     (opts.gift ? giftCouponHtml(opts.gift, salonName, whenDate) : '') +
     '<div class="receipt-actions">' +
