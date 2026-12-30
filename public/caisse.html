@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=68">
+<link rel="stylesheet" href="/app.css?v=69">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -1532,6 +1532,7 @@
 <script src="/app.js?v=86"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
+<script src="/cash-change.js?v=1"></script>
 <script src="/scanner.js?v=2"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script>requireSalonInUrl("Pour utiliser la caisse, ouvrez le lien de votre salon.");</script>
@@ -6702,7 +6703,7 @@ function setPayButtonsLocked(locked) {
   document.getElementById('pay-discount').disabled = locked || ticket.length === 0;
 }
 
-function pay(method, cashCents) {
+function pay(method, cashCents, received) {
   if (!ticket.length || paymentInFlight) return;
   // Paiement partagé : on demande d'abord la part en espèces, puis on relance pay() avec ce montant.
   if (method === 'partage' && cashCents === undefined) { askSplitCash(); return; }
@@ -6732,10 +6733,21 @@ function pay(method, cashCents) {
 
   if (gift && ticketDiscount && discountPlan().total > 0) { toast('Pas de remise sur une carte cadeau : retirez la remise ou décochez « cadeau ».', true); return; }
 
+  var total = ticketTotal();
+  // Espèces (ou part en espèces) : on demande toujours ce que donne le client, l'app calcule la monnaie à rendre.
+  var cashDue = method === 'especes' ? total : method === 'partage' ? cashCents : 0;
+  if (cashDue > 0 && received === undefined) {
+    CashChange.ask(cashDue).then(function (got) {
+      if (got === null) return;
+      if (ticketTotal() !== total) { toast('Le ticket a changé entre-temps : recommencez l\'encaissement.', true); return; }
+      pay(method, cashCents, got);
+    });
+    return;
+  }
+
   paymentInFlight = true;
   setPayButtonsLocked(true);
 
-  var total = ticketTotal();
   // Remise : chaque ligne part avec son prix remisé (ce qui est encaissé) et son prix d'origine.
   var dplan = discountPlan();
   var withDiscount = function (l, i) {
@@ -6754,7 +6766,7 @@ function pay(method, cashCents) {
   });
   var saleDiscount = dplan.total > 0 ? { label: discountLabel(), reason: ticketDiscount.reason, admin_token: ticketDiscount.adminToken || undefined } : null;
   var usedLoyalty = loyaltyDiscount ? { card_id: loyaltyDiscount.card_id, tier_id: loyaltyDiscount.tier_id } : false; // le serveur retire les points de CE palier
-  var saleCtx = { method: method, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? total - cashCents : total, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds, ticketSig: currentTicketSig(), discount: saleDiscount };
+  var saleCtx = { method: method, cashDue: cashDue, cashReceived: received != null ? received : null, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? total - cashCents : total, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds, ticketSig: currentTicketSig(), discount: saleDiscount };
 
   if (method === 'cb') {
     startTpePayment(saleCtx);
@@ -7000,7 +7012,7 @@ function finalizeSale(saleCtx) {
   barberApi('/api/sales', {
     method: 'POST',
     body: {
-      payment_method: saleCtx.method, cash_cents: saleCtx.cashCents != null ? saleCtx.cashCents : undefined, items: saleCtx.soldTicket, queue_id: saleCtx.linkedQueueId,
+      payment_method: saleCtx.method, cash_cents: saleCtx.cashCents != null ? saleCtx.cashCents : undefined, cash_received_cents: saleCtx.cashReceived != null ? saleCtx.cashReceived : undefined, items: saleCtx.soldTicket, queue_id: saleCtx.linkedQueueId,
       group_queue_ids: saleCtx.groupIds && saleCtx.groupIds.length ? saleCtx.groupIds : undefined,
       balance: saleCtx.ticketMode === 'balance' ? true : undefined,
       gift: saleCtx.gift, loyalty_redeem: saleCtx.usedLoyalty, client_request_id: saleCtx.requestId,
@@ -7021,7 +7033,12 @@ function finalizeSale(saleCtx) {
       code: r.gift.code, recipient_name: saleCtx.gift && saleCtx.gift.recipient_name,
       items: saleCtx.soldTicket, amount_cents: saleCtx.total
     } : null;
-    showReceipt(saleCtx.soldTicket, saleCtx.total, saleCtx.method, { ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, gift: giftCoupon, discount: saleCtx.discount });
+    showReceipt(saleCtx.soldTicket, saleCtx.total, saleCtx.method, { ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, cashReceived: saleCtx.cashReceived, gift: giftCoupon, discount: saleCtx.discount });
+    // Monnaie : le montant à rendre reste en grand à l'écran jusqu'à « C'est rendu » (par-dessus le reçu).
+    if (saleCtx.cashReceived != null && saleCtx.cashReceived > saleCtx.cashDue) {
+      if (saleCtx.method === 'partage') openCashDrawerOnCash();   // le tiroir a pu être refermé pendant le paiement carte
+      CashChange.give(saleCtx.cashDue, saleCtx.cashReceived);
+    }
     // Si un cadeau a été créé, on avertit toujours le coiffeur si l'email
     // du code n'est pas parti (SMTP non configuré, panne...) - sans ça,
     // le client repart sans son code et personne ne s'en aperçoit avant
@@ -7164,6 +7181,12 @@ function paymentRowsFor(method, total, cashCents) {
   }
   return [[PAYMENT_LABELS[method] || method, total]];
 }
+/** Espèces : « Reçu » et « Rendu » ([libellé, centimes]), vide si le montant donné n'a pas été noté. */
+function changeRowsFor(method, total, cashCents, received) {
+  var due = method === 'especes' ? total : method === 'partage' ? cashCents : null;
+  if (due == null || received == null || Number(received) < due) return [];
+  return [['Reçu en espèces', Number(received)], ['Rendu', Number(received) - due]];
+}
 
 // Paiement partagé : demande la part payée en espèces (le reste passe par la carte).
 function parseEuroToCents(txt) {
@@ -7275,6 +7298,8 @@ function showReceipt(lines, total, method, opts) {
 
   var paymentHtml = '<div class="rsep"></div>' + paymentRowsFor(method, total, opts.cashCents).map(function (r) {
     return '<div class="rline rtotal"><span>' + esc(r[0]) + '</span><span>' + eur(r[1]) + '</span></div>';
+  }).join('') + changeRowsFor(method, total, opts.cashCents, opts.cashReceived).map(function (r) {
+    return '<div class="rline"><span>' + r[0] + '</span><span>' + eur(r[1]) + '</span></div>';
   }).join('');
 
   // Mentions légales obligatoires en pied de ticket.
@@ -7319,7 +7344,7 @@ function showReceipt(lines, total, method, opts) {
   // de pont configuré, le bouton retombe sur window.print() (dialogue
   // navigateur, comportement historique).
   currentReceiptCtx = {
-    lines: lines, total: total, method: method, cashCents: opts.cashCents,
+    lines: lines, total: total, method: method, cashCents: opts.cashCents, cashReceived: opts.cashReceived,
     whenDate: whenDate, ticketNumber: ticketNumber, barberName: barberName, salonName: salonName,
     gift: opts.gift || null, discount: opts.discount || null
   };
@@ -7388,7 +7413,7 @@ function printReceiptSilent() {
     }
     var ctx = currentReceiptCtx;
     var ticketText = buildReceiptText(ctx.lines, ctx.total, ctx.method, {
-      cashCents: ctx.cashCents, discount: ctx.discount,
+      cashCents: ctx.cashCents, cashReceived: ctx.cashReceived, discount: ctx.discount,
       whenDate: ctx.whenDate, ticketNumber: ctx.ticketNumber,
       barberName: ctx.barberName, salonName: ctx.salonName,
       gift: ctx.gift, escpos: cfg.tpe_print_mode !== 'text'
@@ -7523,7 +7548,7 @@ function buildReceiptText(lines, total, method, o) {
   }
 
   out.push(sep());
-  paymentRowsFor(method, o.total != null ? o.total : total, o.cashCents).forEach(function (r) { out.push(twoCols(r[0], money(r[1]))); });
+  paymentRowsFor(method, o.total != null ? o.total : total, o.cashCents).concat(changeRowsFor(method, o.total != null ? o.total : total, o.cashCents, o.cashReceived)).forEach(function (r) { out.push(twoCols(r[0], money(r[1]))); });
 
   if (legalInfo.siret) {
     var siretLine = 'SIRET ' + legalInfo.siret;
@@ -7637,6 +7662,7 @@ function renderHistoryList() {
         (s.advance ? '<span class="hs-badge green">✓ Payé d\'avance</span>' : s.balance ? '<span class="hs-badge blue">Reste à payer</span>' : '') + saleDiscountBadgeHtml(s) + '</span>' +
       '<span class="amount">' + eur(s.total_price_cents) + '</span></div>' +
       '<div class="history-sale-when">' + when + (s.client_name ? ' · ' + esc(s.client_name) + (s.advance ? ', avant sa coupe' : '') : '') + '</div>' +
+      (changeRowsFor(s.payment_method, s.total_price_cents, s.cash_cents, s.cash_received_cents).length ? '<div class="history-sale-when">' + changeRowsFor(s.payment_method, s.total_price_cents, s.cash_cents, s.cash_received_cents).map(function (r) { return r[0] + ' <b>' + eur(r[1]) + '</b>'; }).join(' · ') + '</div>' : '') +
       '<div class="history-sale-items">' + itemsHtml + '</div>' +
       '<button class="btn btn-soft" style="width:100%" onclick="reprintSale(' + i + ')">Imprimer</button>' +
     '</div>';
@@ -7645,7 +7671,7 @@ function renderHistoryList() {
 
 function reprintSale(index) {
   var s = historySalesCache[index];
-  showReceipt(s.items, s.total_price_cents, s.payment_method, { when: s.created_at, barberName: s.barber_name || 'Non assigné', ticketNumber: s.ticket_number, cashCents: s.cash_cents,
+  showReceipt(s.items, s.total_price_cents, s.payment_method, { when: s.created_at, barberName: s.barber_name || 'Non assigné', ticketNumber: s.ticket_number, cashCents: s.cash_cents, cashReceived: s.cash_received_cents,
     discount: Number(s.discount_cents) > 0 ? { label: s.discount_label, reason: s.discount_reason } : null });
 }
 

@@ -56,7 +56,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=68">
+<link rel="stylesheet" href="/app.css?v=69">
 <style>
   .wrap { max-width: none; margin: 0; padding: clamp(16px,1.8vw,28px); }
 
@@ -10169,7 +10169,9 @@ function renderSalesDetailPage() {
       return '<div class="item"><div class="item-main">' +
         '<div class="item-name">' + esc(s.barber_name || 'Non assigné') + ' — ' + eur(s.total_price_cents) + saleDiscountBadgeHtml(s) + '</div>' +
         '<div class="item-meta">' + esc(itemsList) + '</div>' +
-        '<div class="item-meta">' + when + ' · ' + methodLabel2 + '</div>' +
+        '<div class="item-meta">' + when + ' · ' + methodLabel2 +
+          // Monnaie : ce que le client a donné et ce qui a été rendu (noté à la caisse).
+          (s.cash_received_cents != null ? ' · reçu ' + eur(s.cash_received_cents) + ', rendu ' + eur(s.cash_received_cents - (s.payment_method === 'partage' ? s.cash_cents : s.total_price_cents)) : '') + '</div>' +
         '</div></div>';
     },
     'Aucune vente sur cette période');

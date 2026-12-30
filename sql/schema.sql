@@ -1723,3 +1723,8 @@ CREATE TABLE IF NOT EXISTS wallet_apple_devices (
   INDEX idx_wallet_device_account (account_id),
   FOREIGN KEY (account_id) REFERENCES wallet_passes(account_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Espèces : montant donné par le client (NULL = non demandé : anciennes ventes, carte). Rendu = reçu - part en espèces.
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sales' AND column_name = 'cash_received_cents');
+SET @sql := IF(@c = 0, 'ALTER TABLE sales ADD COLUMN cash_received_cents INT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

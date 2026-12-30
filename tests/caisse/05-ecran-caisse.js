@@ -98,7 +98,7 @@ const setTicket = (w) => { w.ticket = [{ item_type:'service', item_id:'sv1', ite
   console.log('\n[U5] Regression : paiement en ESPECES et CB sans incident');
   sql("DELETE FROM sales");
   ({ w, calls } = await openCaisse({ saleBehaviour: () => 'ok' }));
-  setTicket(w); w.pay('especes'); await sleep(900);
+  setTicket(w); w.pay('especes', undefined, 100000); await sleep(900);
   check('especes : vente enregistree, ecran ferme', sql("SELECT COUNT(*) FROM sales") === '1' && !T(w).overlayOn);
   setTicket(w); w.pay('cb'); await sleep(900);
   check('cb : 1 debit, 2e vente enregistree, ecran ferme, memoire vide', calls.charge === 1 && sql("SELECT COUNT(*) FROM sales") === '2' && !T(w).overlayOn && !w.sessionStorage.getItem('card-charged-sale'));

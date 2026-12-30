@@ -391,10 +391,15 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
           throw new HttpError(400, 'Paiement partagé : la part en espèces doit être comprise entre 0 et le total du ticket.');
         }
       }
+      // Montant donné en espèces : une trace pour contrôler le rendu. Absurde ou absent : ignoré, jamais une raison de refuser la
+      // vente (la carte d'un paiement partagé est peut-être déjà débitée).
+      const cashDue = payment_method === 'especes' ? total : cashCents;
+      const got = Number(req.body.cash_received_cents);
+      const cashReceived = cashDue > 0 && req.body.cash_received_cents != null && Number.isInteger(got) && got >= cashDue && got <= 10000000 ? got : null;
       await db.query(
-        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id, card_manual_by, discount_cents, discount_label, discount_reason, discount_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id, card_manual_by, discount_cents, discount_label, discount_reason, discount_by, cash_received_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [saleId, req.salon.id, barberId, payment_method, total, cashCents, ticketNumber, queue_id || null, clientRequestId, cardManualBy,
-          discountInfo ? discountInfo.cents : 0, discountInfo ? discountInfo.label : null, discountInfo ? discountInfo.reason : null, discountInfo ? discountInfo.by : null]
+          discountInfo ? discountInfo.cents : 0, discountInfo ? discountInfo.label : null, discountInfo ? discountInfo.reason : null, discountInfo ? discountInfo.by : null, cashReceived]
       );
       await db.query(
         'INSERT INTO sale_items (id, sale_id, item_type, item_id, item_name, unit_price_cents, quantity, barber_id, vat_rate, queue_id, original_price_cents) VALUES ?',

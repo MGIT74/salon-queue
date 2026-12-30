@@ -126,7 +126,7 @@ const L = (name, price, orig, extra) => Object.assign({ item_type: 'service', it
     // changement de coiffeur puis retour : la remise suit le brouillon
     await p.evaluate(() => { selectActiveBarber('b2'); selectActiveBarber('b1'); });
     check('brouillon : la remise est retrouvée en revenant sur sa bulle', (await p.textContent('#ticket-total')).includes('30,60'));
-    await p.click('#pay-especes'); await p.waitForTimeout(2500);
+    await p.click('#pay-especes'); await p.click('.cc-exact'); await p.click('.cc-go'); await p.waitForTimeout(2500);
     const sale = sql("SELECT CONCAT(total_price_cents,'|',discount_cents,'|',discount_label,'|',discount_reason,'|',discount_by) FROM sales WHERE salon_id='s1' ORDER BY created_at DESC, ticket_number DESC LIMIT 1");
     check('vente : 30,60 € dont 3,40 € de remise, tracée', sale === '3060|340|10 %|Client fidèle|Alice', sale);
     const rc = await p.textContent('#receipt-box');
@@ -179,7 +179,7 @@ const L = (name, price, orig, extra) => Object.assign({ item_type: 'service', it
     check('mauvais mot de passe : pas appliquée', await p.evaluate(() => ticketDiscount === null));
     await p.fill('#dm-admin-pw', 'adminpw'); await p.click('#dm-apply'); await p.waitForTimeout(800);
     check('bon mot de passe : appliquée, jeton gardé (pas le mot de passe)', await p.evaluate(() => !!(ticketDiscount && ticketDiscount.adminToken && JSON.stringify(ticketDiscount).indexOf('adminpw') === -1)));
-    await p.click('#pay-especes'); await p.waitForTimeout(2500);
+    await p.click('#pay-especes'); await p.click('.cc-exact'); await p.click('.cc-go'); await p.waitForTimeout(2500);
     check('vente à 50 % enregistrée, « validé admin »', sql("SELECT CONCAT(total_price_cents,'|',discount_by) FROM sales WHERE salon_id='s1' ORDER BY created_at DESC, ticket_number DESC LIMIT 1") === '1000|Alice (validé admin)');
     await p.evaluate(() => document.getElementById('receipt-overlay').classList.remove('on'));
 
