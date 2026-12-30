@@ -49,6 +49,7 @@ const post = async (o) => { const r = await fetch(U + '/api/sales', { method: 'P
     await p.click('.cc-clear'); await p.click('[aria-label="Billet de 50 €"]');
     check('50 € : à rendre 22,00 €, 1 billet de 20 € + 1 pièce de 2 €', await res(p) === 'À rendre 22,00 €' && /1 billet de 20 €.*1 pièce de 2 €/.test(await T(p, '.cc-parts')) && await T(p, '.cc-go') === 'Encaisser et rendre 22,00 €', await T(p, '.cc-out'));
     if (SHOT) await p.screenshot({ path: SHOT + '/cc-50.png' });
+    check('pièces à toucher : seulement 2 € et 1 € ; les centimes restent dans le rendu', await p.evaluate(() => [...document.querySelectorAll('.cc-coins button')].map((x) => x.dataset.v).join() === '200,100' && CashChange.parts(380).map((x) => x.join('x')).join() === '200x1,100x1,50x1,20x1,10x1'));
     await p.click('[aria-label="Pièce de 2 €"]'); await p.click('[aria-label="Pièce de 1 €"]'); check('50 € + 3 € de monnaie : à rendre 25,00 €', await res(p) === 'À rendre 25,00 €', await res(p));
     await p.click('.cc-exact'); check('« Compte juste » : rien à rendre', await res(p) === 'À rendre 0,00 €' && await T(p, '.cc-go') === 'Encaisser', await res(p));
     await p.click('[aria-label="Billet de 50 €"]'); check('billet touché après « Compte juste » : on repart de zéro', await res(p) === 'À rendre 22,00 €', await res(p));
