@@ -74,6 +74,22 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
         await T('touchEnd'); await p.waitForTimeout(1500);
         check('agenda redessiné pendant le geste : le glisser continue, enregistré à 10:25', /dragging/.test(m2.cls) && /^10:25 – 10:55/.test(tt) && at() === '10:25', [m2, tt, at()]);
         check('l\'agenda n\'a pas défilé', Math.abs(await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; }) - y1) < 3);
+        // Agenda zoomé (il défile dans son cadre) et GRAND glisser, doigt rapide : rien d'autre que le RDV ne doit bouger.
+        reset(); await load();
+        const zoom = (to) => p.evaluate((max) => { const z = [...document.querySelectorAll('input[type=range]')].filter((x) => x.offsetParent).pop(); if (z.dataset.v0 === undefined) window.__z0 = window.__z0 || z.value; z.value = max ? z.max : window.__z0; ['input', 'change'].forEach((k) => z.dispatchEvent(new Event(k, { bubbles: true }))); }, to);
+        await zoom(true); await p.waitForTimeout(900); await p.evaluate(() => document.querySelector('.pd-block[data-id="t210-a"]').scrollIntoView({ block: 'center' })); await p.waitForTimeout(400);
+        const other = () => p.evaluate(() => { const o = document.querySelector('.pd-block[data-id="t210-t"]').getBoundingClientRect(), x = document.querySelector('.pd-xs'); return { y: Math.round(o.top), st: x.scrollTop, can: x.scrollHeight - x.clientHeight, ov: x.style.overflow }; });
+        for (const dir of [-1, 1]) {
+          reset(); await load(); await p.evaluate(() => document.querySelector('.pd-block[data-id="t210-a"]').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300);
+          s = await st(); const o1 = await other(); await T('touchStart', s.y); await p.waitForTimeout(400);
+          let worst = 0; for (let i = 1; i <= 40; i++) { T('touchMove', s.y + dir * i * 5); await p.waitForTimeout(12); if (i % 8 === 0) worst = Math.max(worst, Math.abs((await other()).y - o1.y)); }
+          await p.waitForTimeout(150); worst = Math.max(worst, Math.abs((await other()).y - o1.y)); await T('touchEnd'); await p.waitForTimeout(1300); const o2 = await other();
+          check('agenda zoomé, glisser de 200 px vers le ' + (dir < 0 ? 'haut' : 'bas') + ' : le reste de l\'agenda ne bouge pas (' + worst + ' px)', o1.can > 100 && worst === 0 && at() === (dir < 0 ? '10:15' : '10:25'), [o1, worst, at()]);
+          check('après avoir lâché : même position, l\'agenda peut de nouveau défiler', Math.abs(o2.st - o1.st) < 2 && o2.ov !== 'hidden', [o1, o2]);
+        }
+        s = await st(); const b1 = await other(); await T('touchStart', s.y); for (let i = 1; i <= 15; i++) { await T('touchMove', s.y - i * 12); await p.waitForTimeout(12); } await T('touchEnd'); await p.waitForTimeout(500);
+        check('agenda zoomé, balayage : défile toujours', Math.abs((await other()).st - b1.st) > 60, [b1, await other()]);
+        await zoom(false); await p.waitForTimeout(700);
         // RDV collé entre deux autres : il se décolle, résiste, et dit pourquoi.
         sql(`DELETE FROM appointments WHERE id LIKE 't210-%';` + [['r', '09:00', 'Remi'], ['a', '09:30', 'Amir'], ['t', '10:00', 'Tom']].map(([i, h, n]) => `INSERT INTO appointments (id,salon_id,barber_id,service_id,client_name,scheduled_at,status,created_at,source) VALUES ('t210-${i}','s1','b1','sv1','${n}','${D} ${h}:00','confirmed',NOW(),'admin');`).join(''));
         await load(); s = await st(); y1 = await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; });
