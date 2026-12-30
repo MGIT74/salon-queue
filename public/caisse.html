@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=66">
+<link rel="stylesheet" href="/app.css?v=67">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -1528,7 +1528,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=83"></script>
+<script src="/app.js?v=84"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/autorefresh.js?v=3"></script>
@@ -3279,10 +3279,11 @@ function posteDayHtml(dateStr, opts) {
       // Ce qu'il faut préparer : une étiquette par élément (couleur du menu) ; bloc trop petit : des points.
       var cats = catItemsOf(a), roomy = h >= 46 && !narrow;
       var room = nudgeRoom(it), canNudge = room[0] || room[1];
+      var canHold = it.st === 'todo' && !closed && !past;   // se décolle au maintien, même sans place (il dit alors pourquoi)
       a.nudge_room = { at: a.scheduled_at, up: room[0], down: room[1] };   // fiche : « Avancer à » / « Reculer à »
       inner += '<button type="button" class="pd-block st-' + it.st + (isNext ? ' is-next' : '') + (narrow ? ' narrow' : '') + (h >= 46 ? ' tall' : '') +
-        (canNudge ? ' can-nudge' : '') + (pdNudgeFlash === a.id ? ' nudged' : '') + (forced ? ' forced' : '') + (a.extra_by ? ' extra' : '') + '" data-id="' + esc(a.id) + '" ' +
-        (canNudge ? 'data-up="' + (room[0] ? 1 : 0) + '" data-down="' + (room[1] ? 1 : 0) + '" data-start="' + it.start + '" data-end="' + it.end + '" ' : '') +
+        (canHold ? ' can-hold' : '') + (canNudge ? ' can-nudge' : '') + (pdNudgeFlash === a.id ? ' nudged' : '') + (forced ? ' forced' : '') + (a.extra_by ? ' extra' : '') + '" data-id="' + esc(a.id) + '" ' +
+        (canHold ? 'data-moved="' + (a.client_time ? Math.sign(it.start - pdMin(a.client_time.slice(11, 16))) : 0) + '" data-up="' + (room[0] ? 1 : 0) + '" data-down="' + (room[1] ? 1 : 0) + '" data-start="' + it.start + '" data-end="' + it.end + '" ' : '') +
         'data-q="' + esc(normText([a.client_name, a.email, a.phone].join(' ')) + ' ' + String(a.phone || '').replace(/\D/g, '')) + '" ' +
         'style="top:' + Math.round((it.start - R0) * PX) + 'px;height:' + h + 'px;' + pdLaneCss(it) + '--c:' + color + ';--fg:' + fg + '" ' +
         'title="' + esc(pdHM(it.start) + ' – ' + pdHM(it.end) + (a.client_time ? ' (heure du client : ' + a.client_time.slice(11, 16) + ')' : '') + ' — ' + a.client_name + ' — ' + (cats.length ? cats.map(function (c) { return c.name; }).join(' + ') : (a.service_name || '')) + ' — ' + b.name) + '" ' +

@@ -1009,9 +1009,16 @@ body .tfx > button { transition: color .25s ease, transform .1s ease; }
 .nudge-more { min-height: 40px; background: none; border: 0; color: var(--blue); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 
 /* Agenda : RDV décalable de 5 min en le glissant (souris) ou en le maintenant puis glissant (doigt) */
-.pd-block.can-nudge { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pd-block.can-nudge { cursor: grab; }
+.pd-block, .pd-block * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pd-block.can-hold { -webkit-tap-highlight-color: transparent; }
+/* Doigt posé : le bloc s'enfonce, puis se décolle (« dragging »). */
+.pd-block.pressing { scale: .97; filter: brightness(1.12); transition: scale .2s ease, filter .2s ease; }
 @media (hover: hover) { .pd-block.can-nudge:hover { outline: 2px solid rgba(255,255,255,.75); outline-offset: -2px; } }
-.pd-block.dragging { cursor: grabbing; z-index: 6; outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 12px 26px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.35); transition: none; scale: 1.02; }
+.pd-block.dragging { cursor: grabbing; z-index: 6; outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 12px 26px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.35); transition: scale .16s cubic-bezier(.3,1.7,.5,1), box-shadow .16s ease; scale: 1.05; }
+.pd-drag-tip { position: fixed; z-index: 4000; pointer-events: none; white-space: nowrap; padding: 9px 16px; border-radius: 99px; background: #ffd60a; color: #111; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.pd-drag-tip.stuck { background: #ff453a; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .pd-block.pressing, .pd-block.dragging { transition: none; } }
 .pd-block.dragging[data-to]:not([data-to=""])::after { content: attr(data-to); position: absolute; right: 8px; top: 6px; z-index: 5; background: #ffd60a; color: #111; font-size: 12px; font-weight: 800; line-height: 1.4; padding: 2px 9px; border-radius: 99px; }
 .pd-block.dragging:not(.tall)::after { top: 50% !important; transform: translateY(-50%); }
 .pd-block.dragging .pd-moved, .pd-block.dragging .l { visibility: hidden; }
