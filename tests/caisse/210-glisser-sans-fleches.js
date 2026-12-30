@@ -20,7 +20,7 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
   try {
     const exe = execSync('ls -d /opt/pw-browsers/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1').toString().trim();
     const b = await playwright.chromium.launch(exe ? { executablePath: exe } : {});
-    for (const [name, file, touch] of [['page Agenda', 'agenda.html', true], ['caisse', 'caisse.html', false], ['Mon poste', 'poste.html', true], ['dashboard', 'dashboard.html', false], ['dashboard tactile', 'dashboard.html', true]]) {
+    for (const [name, file, touch] of [['page Agenda', 'agenda.html', true], ['caisse', 'caisse.html', false], ['caisse tactile', 'caisse.html', true], ['Mon poste', 'poste.html', true], ['dashboard', 'dashboard.html', false], ['dashboard tactile', 'dashboard.html', true]]) {
       console.log('\n[' + name + (touch ? ', au doigt' : ', à la souris') + ']');
       reset();
       const c = await b.newContext({ viewport: { width: 1200, height: 800 }, hasTouch: touch, isMobile: touch });
@@ -49,11 +49,11 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
         if (touch) await T('touchEnd'); else await p.mouse.up();
         await p.waitForTimeout(1500); return m;
       };
-      const y0 = await p.evaluate(() => window.scrollY);
+      const y0 = await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; });
       let m = await drag(-s.step * 3, true);
       check('glisser vers le haut : 10:15 – 10:45 en direct, « −5 min », pointillés', /^10:15 – 10:45/.test(m.t) && m.to === '−5 min' && m.ghost, m);
       check('jamais plus de 5 min ; enregistré à 10:15, la fiche ne s\'ouvre pas', at() === '10:15' && !(await drawer()) && !(await p.$('.pd-ghost')), at());
-      if (touch) check('l\'agenda n\'a pas défilé pendant le glisser', Math.abs(await p.evaluate(() => window.scrollY) - y0) < 3);
+      if (touch) check('l\'agenda n\'a pas défilé pendant le glisser', Math.abs(await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; }) - y0) < 3);
       reset(); await load(); m = await drag(3);
       check('relâché sans vraiment bouger : rien ne change', at() === '10:20' && !/dragging/.test((await st()).cls) && /^10:20 – 10:50/.test((await st()).t), at());
       if (!touch) { await p.evaluate(() => (typeof closeApptDrawer === 'function' ? closeApptDrawer() : 0)); await p.waitForTimeout(500); }   // simple clic : la fiche s'était ouverte
@@ -61,6 +61,27 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
         reset(); await load(); s = await st(); const sc = () => p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; });
         const before = await sc(); await T('touchStart', s.y); for (let i = 1; i <= 8; i++) { await T('touchMove', s.y - i * 12); await p.waitForTimeout(16); } await T('touchEnd'); await p.waitForTimeout(700);
         check('balayage rapide sur un RDV : l\'agenda défile, rien n\'est décalé', at() === '10:20' && Math.abs(await sc() - before) > 20, [at(), before, await sc()]);
+      }
+      if (touch) {
+        // Doigt qui tremble pendant le maintien, puis vrai glisser : le bloc se décolle quand même.
+        reset(); await load(); s = await st(); let y1 = await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; });
+        await T('touchStart', s.y); for (const k of [3, -4, 6, -5]) { await p.waitForTimeout(80); await T('touchMove', s.y + k, s.x + k); } await p.waitForTimeout(200);
+        const l = await st(), tipTxt = () => p.evaluate(() => { const t = document.querySelector('.pd-drag-tip'); if (!t) return ''; const r = t.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight ? t.textContent : 'hors écran'; });
+        check('doigt qui tremble : décollé quand même, bulle visible', /dragging/.test(l.cls) && /Glissez de 5 min/.test(await tipTxt()), [l, await tipTxt()]);
+        // L'agenda se redessine pendant qu'on tient le bloc.
+        await p.evaluate(() => renderCalDay()); for (let i = 1; i <= 4; i++) { await T('touchMove', s.y + i * 8); await p.waitForTimeout(30); }
+        const m2 = await st(), tt = await tipTxt(); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '-tient-' + name.replace(/ /g, '') + '.png' });
+        await T('touchEnd'); await p.waitForTimeout(1500);
+        check('agenda redessiné pendant le geste : le glisser continue, enregistré à 10:25', /dragging/.test(m2.cls) && /^10:25 – 10:55/.test(tt) && at() === '10:25', [m2, tt, at()]);
+        check('l\'agenda n\'a pas défilé', Math.abs(await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; }) - y1) < 3);
+        // RDV collé entre deux autres : il se décolle, résiste, et dit pourquoi.
+        sql(`DELETE FROM appointments WHERE id LIKE 't210-%';` + [['r', '09:00', 'Remi'], ['a', '09:30', 'Amir'], ['t', '10:00', 'Tom']].map(([i, h, n]) => `INSERT INTO appointments (id,salon_id,barber_id,service_id,client_name,scheduled_at,status,created_at,source) VALUES ('t210-${i}','s1','b1','sv1','${n}','${D} ${h}:00','confirmed',NOW(),'admin');`).join(''));
+        await load(); s = await st(); y1 = await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; });
+        await T('touchStart', s.y); await p.waitForTimeout(450); const g = await st(); for (let i = 1; i <= 5; i++) { await T('touchMove', s.y - i * 10); await p.waitForTimeout(30); }
+        const gt = await tipTxt(); await T('touchEnd'); await p.waitForTimeout(400);
+        check('RDV collé : se décolle, « Pas de place », ne bouge pas, message clair, pas de défilement', /dragging/.test(g.cls) && gt === 'Pas de place' && at() === '09:30' && /Pas de place avant ce RDV/.test(await p.evaluate(() => document.body.innerText)) && Math.abs(await p.evaluate(() => { let t = window.scrollY; document.querySelectorAll('*').forEach((e) => { t += e.scrollTop || 0; }); return t; }) - y1) < 3, [g, gt, at()]);
+        check('plus rien ne traîne à l\'écran', await p.evaluate(() => !document.querySelector('.pd-drag-tip, .pd-ghost, .pd-block.dragging, .pd-block.pressing')));
+        reset();
       }
       await load(); s = await st();
       if (touch) await p.touchscreen.tap(s.x, s.y); else await p.mouse.click(s.x, s.y);
