@@ -1,4 +1,4 @@
-// Paiement en espèces : montant donné, calcul du rendu, écran « Rendez au client », trace (vente, reçu, ticket imprimé,
+// Paiement en espèces : montant donné, calcul du rendu, « À rendre » en haut du reçu, trace (vente, reçu, ticket imprimé,
 // historique). Vrai serveur (3999). Calcul comparé à un calcul de référence sur des milliers de cas.
 const { execSync } = require('child_process');
 let playwright = null; try { playwright = require('playwright'); } catch (e) { try { playwright = require(execSync('npm root -g').toString().trim() + '/playwright'); } catch (e2) {} }
@@ -47,13 +47,14 @@ const post = async (o) => { const r = await fetch(U + '/api/sales', { method: 'P
     if (SHOT) await p.screenshot({ path: SHOT + '/cc-manque.png' });
     await p.click('[aria-label="Billet de 5 €"]'); check('deux billets de 5 : « × 2 », à rendre 2,00 €', await res(p) === 'À rendre 2,00 €' && /× 2/.test(await T(p, '[aria-label="Billet de 5 €"]')), await res(p));
     await p.click('.cc-clear'); await p.click('[aria-label="Billet de 50 €"]');
-    check('50 € : à rendre 22,00 €, 1 billet de 20 € + 1 pièce de 2 €', await res(p) === 'À rendre 22,00 €' && /1 billet de 20 €.*1 pièce de 2 €/.test(await T(p, '.cc-parts')) && await T(p, '.cc-go') === 'Encaisser et rendre 22,00 €', await T(p, '.cc-out'));
+    check('50 € : à rendre 22,00 €, 1 × 20 € + 1 × 2 €', await res(p) === 'À rendre 22,00 €' && await T(p, '.cc-parts') === '1 × 20 € + 1 × 2 €' && await T(p, '.cc-go') === 'Encaisser', await T(p, '.cc-out'));
     if (SHOT) await p.screenshot({ path: SHOT + '/cc-50.png' });
-    check('pièces à toucher : seulement 2 € et 1 € ; les centimes restent dans le rendu', await p.evaluate(() => [...document.querySelectorAll('.cc-coins button')].map((x) => x.dataset.v).join() === '200,100' && CashChange.parts(380).map((x) => x.join('x')).join() === '200x1,100x1,50x1,20x1,10x1'));
+    check('pièces à toucher : seulement 2 € et 1 € ; les centimes restent dans le rendu', await p.evaluate(() => [...document.querySelectorAll('.cc-cash [data-v]')].map((x) => x.dataset.v).join() === '10000,5000,2000,1000,500,200,100' && CashChange.parts(380).map((x) => x.join('x')).join() === '200x1,100x1,50x1,20x1,10x1'));
+    check('design sobre : tous les boutons de la même couleur, un seul entouré', await p.evaluate(() => new Set([...document.querySelectorAll('.cc-cash [data-v]')].map((x) => getComputedStyle(x).backgroundColor)).size === 1 && document.querySelectorAll('.cc-cash .on').length === 1));
     await p.click('[aria-label="Pièce de 2 €"]'); await p.click('[aria-label="Pièce de 1 €"]'); check('50 € + 3 € de monnaie : à rendre 25,00 €', await res(p) === 'À rendre 25,00 €', await res(p));
     await p.click('.cc-exact'); check('« Compte juste » : rien à rendre', await res(p) === 'À rendre 0,00 €' && await T(p, '.cc-go') === 'Encaisser', await res(p));
     await p.click('[aria-label="Billet de 50 €"]'); check('billet touché après « Compte juste » : on repart de zéro', await res(p) === 'À rendre 22,00 €', await res(p));
-    await p.click('[data-mode="keys"]'); for (const k of ['4', '0', ',', '5', '0', '9']) await p.click('.cc-keys [data-k="' + k + '"]'); check('clavier : 40,50 € (2 décimales au plus) : à rendre 12,50 €', await res(p) === 'À rendre 12,50 €', await res(p));
+    await p.click('.cc-swap'); for (const k of ['4', '0', ',', '5', '0', '9']) await p.click('.cc-keys [data-k="' + k + '"]'); check('clavier : 40,50 € (2 décimales au plus) : à rendre 12,50 €', await res(p) === 'À rendre 12,50 €', await res(p));
     await p.click('.cc-keys [data-k="del"]'); await p.keyboard.type('7'); check('clavier physique accepté', await res(p) === 'À rendre 12,57 €', await res(p));
     await p.keyboard.type('30176204'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); check('douchette pendant ce temps : rien n\'est encaissé ni ajouté', await p.isVisible('.cc-box') && n() === before && await p.evaluate(() => ticket.length) === 1);
     await p.keyboard.press('Escape'); check('fermer : aucune vente, ticket gardé, on peut recommencer', !(await p.$('.cc-box')) && n() === before && await p.evaluate(() => ticket.length) === 1 && await p.isEnabled('#pay-especes'));
@@ -61,12 +62,12 @@ const post = async (o) => { const r = await fetch(U + '/api/sales', { method: 'P
     console.log('\n[3] Encaisser et rendre');
     await p.click('#pay-especes'); await p.click('[aria-label="Billet de 50 €"]'); await p.dblclick('.cc-go'); await p.waitForTimeout(1500);
     check('une seule vente, 50 € notés', n() === before + 1 && last() === 'especes|2800|-|5000', last());
-    check('« Rendez au client 22,00 € » en grand', /Rendez au client 22,00 €/.test(await T(p, '.cc-give')) && await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cc-give strong')).fontSize)) >= 100, await T(p, '.cc-give'));
+    check('reçu direct, sans étape en plus, « À rendre 22,00 € » en haut', !(await p.$('.cc-overlay')) && await p.isVisible('#receipt-box') && /^À rendre 22,00 €/.test((await T(p, '#receipt-box')).trim()), await T(p, '#receipt-box'));
     if (SHOT) await p.screenshot({ path: SHOT + '/cc-rendre.png' });
-    await p.waitForTimeout(1500); await p.keyboard.press('Escape'); await p.keyboard.press('Enter'); check('il reste affiché tant qu\'on ne touche pas « C\'est rendu »', await p.isVisible('.cc-give'));
-    await p.click('.cc-done'); check('ensuite : le reçu, avec « Reçu » et « Rendu »', !(await p.$('.cc-give')) && /Reçu en espèces 50,00 €.*Rendu 22,00 €/.test(await T(p, '#receipt-box')), await T(p, '#receipt-box'));
-    const txt = await p.evaluate(() => buildReceiptText(currentReceiptCtx.lines, currentReceiptCtx.total, currentReceiptCtx.method, currentReceiptCtx)); check('ticket imprimé : « Reçu » et « Rendu », 32 colonnes', /Reçu en espèces +50,00 EUR/.test(txt) && /Rendu +22,00 EUR/.test(txt) && txt.split('\n').filter((l) => /^(Re|Ren)/.test(l)).every((l) => l.length === 32), txt);
-    await setTicket(p); await p.click('#pay-especes'); await p.click('.cc-exact'); await p.click('.cc-go'); await p.waitForTimeout(1300); check('compte juste : pas d\'écran de rendu, reçu direct', !(await p.$('.cc-give')) && last() === 'especes|2800|-|2800' && await p.isVisible('#receipt-box'), last());
+    check('reçu : lignes « Reçu » et « Rendu »', /Reçu en espèces 50,00 €.*Rendu 22,00 €/.test(await T(p, '#receipt-box')), await T(p, '#receipt-box'));
+    const txt = await p.evaluate(() => buildReceiptText(currentReceiptCtx.lines, currentReceiptCtx.total, currentReceiptCtx.method, currentReceiptCtx)); check('ticket imprimé : « Reçu » et « Rendu », 32 colonnes, sans « À rendre »', !/À rendre/.test(txt) && /Reçu en espèces +50,00 EUR/.test(txt) && /Rendu +22,00 EUR/.test(txt) && txt.split('\n').filter((l) => /^(Re|Ren)/.test(l)).every((l) => l.length === 32), txt);
+    await p.emulateMedia({ media: 'print' }); check('impression par le navigateur : « À rendre » masqué', !(await p.isVisible('.rgive'))); await p.emulateMedia({ media: 'screen' });
+    await setTicket(p); await p.click('#pay-especes'); await p.click('.cc-exact'); await p.click('.cc-go'); await p.waitForTimeout(1300); check('compte juste : reçu sans « À rendre »', !(await p.$('.rgive')) && last() === 'especes|2800|-|2800' && await p.isVisible('#receipt-box'), last());
     await setTicket(p, 0); await p.click('#pay-especes'); await p.waitForTimeout(1300); check('ticket à 0 € (offert) : rien n\'est demandé', !(await p.$('.cc-box')) && last().startsWith('especes|0|'), last());
     await setTicket(p); await p.click('#pay-especes'); await p.click('.cc-exact'); await p.evaluate(() => { ticket[0].unit_price_cents = 3000; }); const k0 = n(); await p.click('.cc-go'); await p.waitForTimeout(700); check('ticket modifié entre-temps : refusé, on recommence', n() === k0 && /a changé/.test(await p.evaluate(() => document.body.innerText)));
 
@@ -74,8 +75,8 @@ const post = async (o) => { const r = await fetch(U + '/api/sales', { method: 'P
     await p.route('**/api/tpe/charge', (r) => r.fulfill({ json: { ok: true, success: true, status: 'done', job_id: 'x' } })); await p.route('**/api/tpe/charge/*', (r) => r.fulfill({ json: { ok: true, status: 'done', success: true } }));
     await setTicket(p); await p.click('#pay-partage'); await p.waitForTimeout(400); await p.fill('.modal-overlay .modal-input', '10'); await p.click('#modal-confirm-btn, .modal-overlay .btn-primary'); await p.waitForSelector('.cc-box');
     check('on demande ce qu\'il donne pour la part en espèces (10 €)', /À payer 10,00 €/.test(await T(p, '.cc-out')), await T(p, '.cc-out'));
-    await p.click('[aria-label="Billet de 20 €"]'); await p.click('.cc-go'); await p.waitForSelector('.cc-give', { timeout: 15000 }).catch(() => {});
-    check('après la carte : rendre 10,00 €, tout est noté', /Rendez au client 10,00 €/.test(await T(p, '.cc-give')) && last() === 'partage|2800|1000|2000', last()); await p.click('.cc-done'); await p.evaluate(() => closeReceipt());
+    await p.click('[aria-label="Billet de 20 €"]'); await p.click('.cc-go'); await p.waitForSelector('.rgive', { timeout: 15000 }).catch(() => {});
+    check('après la carte : rendre 10,00 €, tout est noté', /À rendre 10,00 €/.test(await T(p, '.rgive')) && last() === 'partage|2800|1000|2000', last()); await p.evaluate(() => closeReceipt());
     await setTicket(p); await p.click('#pay-cb'); await p.waitForTimeout(400); check('CB seule : rien n\'est demandé', !(await p.$('.cc-box'))); await p.waitForTimeout(2500);
 
     console.log('\n[5] Historique et écrans');
@@ -84,7 +85,7 @@ const post = async (o) => { const r = await fetch(U + '/api/sales', { method: 'P
       p = await open(w, h, th); await setTicket(p, 2340); await p.evaluate(() => pay('especes')); await p.click('[aria-label="Billet de 50 €"]');
       const fit = await p.evaluate(() => { const x = document.querySelector('.cc-box'), g = document.querySelector('.cc-go').getBoundingClientRect(), s = document.querySelector('.cc-res strong').getBoundingClientRect(), small = [...x.querySelectorAll('button')].filter((q) => q.offsetParent && q.getBoundingClientRect().height < 44).map((q) => q.textContent); return { over: x.scrollWidth - x.clientWidth, go: g.bottom <= innerHeight && g.top >= 0, res: s.bottom <= innerHeight && s.right <= innerWidth, small }; });
       check(w + ' × ' + h + ' : montant et bouton visibles sans défiler, rien ne dépasse', fit.over <= 0 && fit.go && fit.res && !fit.small.length, fit); if (SHOT) await p.screenshot({ path: SHOT + '/cc-' + w + '.png' });
-      await p.click('.cc-go'); await p.waitForSelector('.cc-give'); check(w + ' × ' + h + ' : « C\'est rendu » visible', await p.evaluate(() => { const r = document.querySelector('.cc-done').getBoundingClientRect(); return r.bottom <= innerHeight; })); if (SHOT) await p.screenshot({ path: SHOT + '/cc-give-' + w + '.png' }); await p.context().close();
+      await p.click('.cc-go'); await p.waitForSelector('.rgive'); check(w + ' × ' + h + ' : « À rendre » visible en haut du reçu', await p.evaluate(() => { const r = document.querySelector('.rgive').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })); if (SHOT) await p.screenshot({ path: SHOT + '/cc-give-' + w + '.png' }); await p.context().close();
     }
     p = await (await b.newContext({ viewport: { width: 1200, height: 850 } })).newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.goto(U + '/dashboard.html?salon=test'); await p.waitForTimeout(1000); await p.fill('#pw', 'adminpw'); await p.evaluate(() => doLogin()); await p.waitForTimeout(2000);
     const d = await p.evaluate(async () => { const r = await api('/api/sales'); caisseSalesDetailItems = r.items; caisseSalesDetailPerPage = 100; caisseSalesDetailPage = 1; renderSalesDetailPage(); return document.getElementById('caisse-sales-detail').textContent.replace(/\s/g, ' '); });
