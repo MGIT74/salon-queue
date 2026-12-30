@@ -56,7 +56,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=67">
+<link rel="stylesheet" href="/app.css?v=68">
 <style>
   .wrap { max-width: none; margin: 0; padding: clamp(16px,1.8vw,28px); }
 
@@ -3405,7 +3405,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=85"></script>
+<script src="/app.js?v=86"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/daterange.js?v=4"></script>
@@ -9334,7 +9334,7 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
   var state = { barberId: preselectedBarberId || null, serviceId: null, extraIds: [], productIds: [], time: null };
   // Offre du coiffeur choisi (ses prestations, son tarif) - cf. barberItems (app.js).
   function aaOffer(kind) {
-    var list = kind === 'services' ? services : extras;
+    var list = (kind === 'services' ? services : extras).filter(function (x) { return x.active !== 0 && x.active !== false; });   // jamais les éléments archivés
     // « Premier disponible », ou coiffeur pas encore choisi (la prestation vient d'abord) : l'offre de tous les coiffeurs.
     if ((state.barberId === '' || state.barberId === null) && typeof anyBarberItems === 'function') return anyBarberItems(availBarbers.length ? availBarbers : rdvBarbers, kind, list);
     var b = state.barberId && barbers.find(function (x) { return String(x.id) === String(state.barberId); });
@@ -9372,14 +9372,14 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
 
     '<div id="aa-step-service" style="display:none">' +
       '<div class="aa-step-title">Prestation</div>' +
-      '<div class="item-grid compact" id="aa-service-grid"></div>' +
+      '<div class="item-grid compact slim" id="aa-service-grid"></div>' +
     '</div>' +
 
     '<div id="aa-step-extras" style="display:none">' +
       '<button class="aa-back" onclick="aaGoStep(\'service\')">‹ Retour</button>' +
       '<div class="aa-step-title" id="aa-extras-title">Suppléments (optionnels)</div>' +
       vitrineSearchHtml('aa-extras', 'Rechercher un supplément', "aaFilter('extras')") +
-      '<div class="item-grid compact" id="aa-extras-grid"></div>' +
+      '<div class="item-grid compact slim" id="aa-extras-grid"></div>' +
       '<div class="items-empty" id="aa-extras-empty">Aucun résultat</div>' +
       '<div class="step-bar"><div class="step-summary" id="aa-extras-summary"></div>' +
       '<button class="btn btn-primary" style="width:100%" onclick="aaExtrasNext()">Suivant</button></div>' +
@@ -9389,7 +9389,7 @@ function openAdminAddAppointment(dateStr, preselectedBarberId, prefTime) {
       '<button class="aa-back" onclick="aaGoStep(\'datetime\')">‹ Retour</button>' +
       '<div class="aa-step-title">Un produit à acheter sur place ? (optionnel)</div>' +
       vitrineSearchHtml('aa-products', 'Rechercher un produit', "aaFilter('products')") +
-      '<div class="item-grid compact" id="aa-products-grid"></div>' +
+      '<div class="item-grid compact slim" id="aa-products-grid"></div>' +
       '<div class="items-empty" id="aa-products-empty">Aucun résultat</div>' +
       '<div class="step-bar"><div class="step-summary" id="aa-products-summary"></div>' +
       '<button class="btn btn-primary" style="width:100%" onclick="aaGoStep(\'client\')">Suivant</button></div>' +

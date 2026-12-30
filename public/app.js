@@ -2072,8 +2072,10 @@ function openApptServicesEditor(a, cfg) {
   var call = cfg.call || api;
   var barberList = cfg.barbers || [];
   var target = barberList.find(function (b) { return b.id === a.barber_id; }) || null;
-  var svcOffer = target ? barberItems(target, 'services', cfg.services || []) : (cfg.services || []);
-  var extOffer = target ? barberItems(target, 'extras', cfg.extras || []) : (cfg.extras || []);
+  // Le dashboard garde aussi les éléments archivés dans ses listes : ils ne sont pas proposés ici (le serveur les refuse).
+  var live = function (list) { return (list || []).filter(function (x) { return x.active !== 0 && x.active !== false; }); };
+  var svcOffer = target ? barberItems(target, 'services', live(cfg.services)) : live(cfg.services);
+  var extOffer = target ? barberItems(target, 'extras', live(cfg.extras)) : live(cfg.extras);
   var prodOffer = (cfg.products || []).filter(function (p) { return p.online_bookable !== 0; });
   var pr = a.pricing || {};
   // Déjà sur ce RDV mais plus au catalogue (retiré, ou plus fait par ce coiffeur) : montré quand même, coché, pour
@@ -2105,10 +2107,10 @@ function openApptServicesEditor(a, cfg) {
     '<div id="ase-step-edit">' +
       '<div class="hint" style="margin:0 0 6px">' + esc(whenTxt.charAt(0).toUpperCase() + whenTxt.slice(1)) + ' à ' + startTime + (target ? ' · ' + esc(target.name) : '') + ' — même heure de début</div>' +
       '<div class="aa-step-title">Prestation</div>' +
-      '<div class="item-grid compact" id="ase-service-grid"></div>' +
+      '<div class="item-grid compact slim" id="ase-service-grid"></div>' +
       '<div class="aa-step-title" style="margin-top:14px">Suppléments</div>' +
-      '<div class="item-grid compact" id="ase-extras-grid"></div>' +
-      (prodOffer.length ? '<div class="aa-step-title" style="margin-top:14px">Produits</div><div class="item-grid compact" id="ase-products-grid"></div>' : '') +
+      '<div class="item-grid compact slim" id="ase-extras-grid"></div>' +
+      (prodOffer.length ? '<div class="aa-step-title" style="margin-top:14px">Produits</div><div class="item-grid compact slim" id="ase-products-grid"></div>' : '') +
       '<div class="modal-error" id="ase-error" style="display:none"></div>' +
       '<div class="modal-actions"><span class="ase-end" id="ase-end" style="flex:1;align-self:center;font-size:13px;color:var(--grey)"></span>' +
         '<button type="button" class="btn btn-soft ase-cancel">Annuler</button><button type="button" class="btn btn-primary" id="ase-save">Enregistrer</button></div>' +
