@@ -11,7 +11,7 @@ const check = (n, ok, x = '') => { (ok ? pass++ : fail++); console.log((ok ? '  
 const ctx = {};
 // eslint-disable-next-line no-new-func
 new Function('ctx', 'var CURRENCY = "EUR"; var legalInfo = { siret: "12345678900011" }; var PAYMENT_LABELS = { cb: "Carte bancaire", especes: "Especes" };\n' +
-  ['paymentRowsFor', 'vatRateFor', 'receiptItemName', 'receiptLineCents', 'receiptDiscount', 'giftCouponItemsLabel', 'buildReceiptText'].map(fnSrc).join('\n') +
+  ['paymentRowsFor', 'paymentRowsWithGift', 'changeRowsFor', 'vatRateFor', 'receiptItemName', 'receiptLineCents', 'receiptDiscount', 'giftCouponItemsLabel', 'buildReceiptText'].map(fnSrc).join('\n') +
   '\nctx.build = buildReceiptText; ctx.label = giftCouponItemsLabel;')(ctx);
 
 const lines = [{ quantity: 1, item_name: 'Coupe + barbe', unit_price_cents: 2800, item_type: 'service' }];
@@ -32,10 +32,10 @@ check('Pour Sarah', /Pour\s+Sarah/.test(t));
 check('Offert : la prestation', /Offert\s+Coupe \+ barbe/.test(t));
 check('Valeur 28,00 EUR', /Valeur\s+28,00 EUR/.test(t));
 check('date d\'achat', /Achet. le\s+28\/11\/2026/.test(t));
-check('mode d\'emploi du code', /avec ce code/.test(t) && /Utilisable une seule fois/.test(t));
+check('mode d\'emploi du code', /code à la caisse/.test(t) && /en plusieurs fois/.test(t) && !/une seule fois/.test(t));
 const sent = asciiTicket(t);
 check('après le nettoyage serveur : commandes ESC/POS intactes', sent.indexOf('\x1D\x56\x42\x00') > 0 && sent.indexOf('\x1D\x21\x11') > 0);
-check('après le nettoyage serveur : sans accents', /^[\x00-\x7F]*$/.test(sent) && /Achete le/.test(sent) && /Reservez/.test(sent));
+check('après le nettoyage serveur : sans accents', /^[\x00-\x7F]*$/.test(sent) && /Achete le/.test(sent) && /code a la caisse/.test(sent));
 const textLines = t.slice(iBon).split('\n').filter((l) => !/[\x1B\x1D]/.test(l));
 check('bon : aucune ligne de texte > 32 colonnes', textLines.every((l) => l.length <= 32), textLines.filter((l) => l.length > 32).join('|'));
 
@@ -53,7 +53,7 @@ check('prestations longues : repliées sans dépasser', t2.slice(t2.indexOf('CAR
 
 console.log('\n[E] Branchements dans la caisse');
 check('vente -> le code du serveur est transmis au reçu', /r\.gift && r\.gift\.code/.test(src) && /gift: giftCoupon/.test(src));
-check('bouton Imprimer -> bon + mode ESC/POS transmis', /gift: ctx\.gift, escpos: cfg\.tpe_print_mode !== 'text'/.test(src));
+check('bouton Imprimer -> bon + mode ESC/POS transmis', /gift: ctx\.gift, giftUse: ctx\.giftUse, escpos: cfg\.tpe_print_mode !== 'text'/.test(src));
 check('aperçu à l\'écran : bon affiché', /opts\.gift \? giftCouponHtml\(/.test(src));
 
 console.log('\n' + pass + ' OK, ' + fail + ' ECHEC');

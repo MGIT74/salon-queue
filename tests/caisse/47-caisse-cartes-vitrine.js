@@ -23,7 +23,7 @@ check('caisse : produit en rupture = carte grisee, desactivee, "Épuisé"', /ite
 console.log('\n[B] Branchement de la caisse');
 check('renderItemGrid utilise vitrineRender (plus de tuiles .item-btn maison)', /function renderItemGrid[\s\S]*vitrineRender\(\{/.test(caisse) && !/class="item-btn/.test(caisse));
 check('un appui ajoute au ticket via le catalogue (addCatalogItem -> addToTicket)', /function addCatalogItem/.test(caisse) && /addToTicket\(typeSingular, String\(it\.id\)/.test(caisse));
-check('les cartes deja au ticket sont surlignees sans reconstruire la grille (syncGridSel dans renderTicket)', /function syncGridSel/.test(caisse) && /syncGridSel\(\);\s*updateGiftVisibility/.test(caisse));
+check('les cartes deja au ticket sont surlignees sans reconstruire la grille (syncGridSel dans renderTicket)', /function syncGridSel/.test(caisse) && /syncGridSel\(\);\s*updateLoyaltyVisibility/.test(caisse));
 
 console.log('\n[C] Ordinateur : seule la liste des articles defile');
 check('onglet Caisse (>= 861px) : page figee, hauteur de l\'ecran, seule la grille #item-grid a overflow-y: auto', /@media \(min-width: 861px\) \{[\s\S]*body:has\(#panel-caisse\.on #item-grid\)[\s\S]*overflow: hidden/.test(caisse) && /#panel-caisse #item-grid \{[^}]*overflow-y: auto/.test(caisse));

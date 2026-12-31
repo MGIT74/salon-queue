@@ -6,7 +6,7 @@ const { slugTaken } = require('../lib/slugs');
 const requireAdmin = require('../middleware/auth');
 const requireAdminOrBarber = require('../middleware/barberAuth');
 const { hashPassword, verifyPassword } = require('../lib/password');
-const { sendLoyaltyActivation, sendGiftConfirmation, sendClientSecurityNotice, sendAdminEmailVerification } = require('../lib/mailer');
+const { sendLoyaltyActivation, sendGiftConfirmation, sendGiftUsed, sendClientSecurityNotice, sendAdminEmailVerification } = require('../lib/mailer');
 const { clientKey } = require('../lib/queueMath');
 const { compteLink, fallbackOrigin } = require('../lib/safeUrl');
 const { isValidEmail, isValidPhone } = require('../lib/contact');
@@ -14,9 +14,12 @@ const { logActivity } = require('../lib/activityLog');
 const { wrap } = require('../lib/wrap');
 const { getPendingRecount } = require('../lib/pendingRecount');
 const { withCashLock, HttpError } = require('../lib/cashLock');
+const { isBlocked, recordFailure, recordSuccess } = require('../middleware/rateLimiter');
+const { verifyOwnerPassword } = require('../middleware/auth');
 
 const { guardPasswordAttempt, failPasswordAttempt, clearPasswordAttempt } = require('../middleware/rateLimiter');
 const { zTotalsByBarber } = require('../lib/lineAttribution');
+const GC = require('../lib/giftCards');
 const router = express.Router();
 
 // --- Salons de la même enseigne (même propriétaire) ----------------------
@@ -421,8 +424,12 @@ router.get('/gift-cards', requireAdmin, wrap(async (req, res) => {
      WHERE g.salon_id = ? ORDER BY g.created_at DESC LIMIT 300`,
     [req.salon.id]
   );
+  const bal = await GC.balances(pool, rows.map((g) => g.id)), moves = await GC.history(pool, rows.map((g) => g.id));
+  // Argent déjà encaissé dont la prestation reste à faire (cartes bloquées exclues), sur TOUTES les cartes du salon.
+  const [[due]] = await pool.query('SELECT COALESCE(SUM(m.amount_cents), 0) AS n FROM gift_card_moves m JOIN gift_cards g ON g.id = m.gift_card_id WHERE g.salon_id = ? AND g.voided_at IS NULL', [req.salon.id]);
   res.json({
     ok: true,
+    outstanding_cents: Number(due.n),
     items: rows.map((g) => {
       let items = [];
       try { items = JSON.parse(g.items_json || '[]'); } catch (e) { items = []; }
@@ -432,6 +439,8 @@ router.get('/gift-cards', requireAdmin, wrap(async (req, res) => {
         recipient_email: g.recipient_email,
         recipient_phone: g.recipient_phone,
         amount_cents: g.amount_cents,
+        balance_cents: bal[g.id].balance, held_cents: bal[g.id].held,
+        moves: moves[g.id] || [],
         items,
         code: g.code,
         barber_name: g.barber_name || null,
@@ -462,12 +471,45 @@ router.post('/gift-cards/:id/void', requireAdmin, wrap(async (req, res) => {
 }));
 
 /** Suppression définitive d'un bon cadeau (perd son historique). */
-router.delete('/gift-cards/:id', requireAdmin, wrap(async (req, res) => {
-  const [[gift]] = await pool.query('SELECT * FROM gift_cards WHERE id = ? AND salon_id = ?', [req.params.id, req.salon.id]);
-  if (!gift) return res.status(404).json({ error: 'Cadeau introuvable' });
-  await pool.query('DELETE FROM gift_cards WHERE id = ?', [gift.id]);
-  logActivity(req.salon.id, 'gift_card_delete', 'Bon cadeau ' + (gift.amount_cents / 100).toFixed(2) + ' € pour ' + gift.recipient_name + ' supprimé');
-  res.json({ ok: true });
+router.delete('/gift-cards/:id', requireAdmin, (req, res) => {
+  // De l'argent a été encaissé : une carte et son historique ne s'effacent plus, on la bloque.
+  res.status(409).json({ error: 'Une carte cadeau ne se supprime pas (son historique doit rester). Vous pouvez la bloquer.' });
+});
+
+/**
+ * Correction du solde par l'admin (+ ou -) : mot de passe redemandé, motif obligatoire (visible du client), nouvelle ligne dans
+ * l'historique. Jamais en dessous de 0 € ni au-dessus du plafond d'une carte. Le bénéficiaire reçoit son nouveau solde.
+ */
+router.post('/gift-cards/:id/adjust', requireAdmin, wrap(async (req, res) => {
+  const cents = Number(req.body.amount_cents), reason = String(req.body.reason || '').trim().slice(0, 120);
+  if (!Number.isInteger(cents) || cents === 0 || Math.abs(cents) > GC.MAX_CARD_CENTS) return res.status(400).json({ error: 'Montant invalide' });
+  if (reason.length < 3) return res.status(400).json({ error: 'Indiquez le motif de la correction.' });
+  const rlKey = 'gift-adjust:' + req.salon.owner_id + ':' + (req.ip || 'unknown'), blockedFor = isBlocked(rlKey);
+  if (blockedFor) { res.set('Retry-After', String(blockedFor)); return res.status(429).json({ error: 'Trop de tentatives, réessayez plus tard.' }); }
+  const pw = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!pw || !(await verifyOwnerPassword(req.salon, pw))) { recordFailure(rlKey); return res.status(403).json({ error: 'Mot de passe admin incorrect.' }); }
+  recordSuccess(rlKey);
+  let card, left;
+  try {
+    left = await withCashLock(req.salon.id, async (db) => {
+      card = await GC.lockCard(db, req.salon.id, { id: req.params.id });
+      if (!card) throw new HttpError(404, 'Carte cadeau introuvable');
+      const b = await GC.balanceOf(pool, card.id);
+      if (b.balance + cents < 0) throw new HttpError(409, 'Il ne reste que ' + GC.euros(b.balance) + ' sur cette carte.');
+      if (b.balance + cents > GC.MAX_CARD_CENTS) throw new HttpError(409, 'Une carte ne peut pas dépasser ' + GC.euros(GC.MAX_CARD_CENTS) + '.');
+      return GC.addMove(db, { salonId: req.salon.id, cardId: card.id, kind: 'adjust', cents, label: reason, by: "l'admin" });
+    });
+  } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+  const signed = (cents < 0 ? '-' : '+') + GC.euros(Math.abs(cents));
+  logActivity(req.salon.id, 'gift_card_adjust', 'Carte cadeau de ' + card.recipient_name + ' corrigée de ' + signed + ' (' + reason + '), reste ' + GC.euros(left));
+  let emailSent = true;
+  try {
+    await sendGiftUsed(req.salon.id, card.recipient_email, { recipientName: card.recipient_name, adjusted: signed + ' (' + reason + ')', left: GC.euros(left), accountUrl: compteLink(req, { email: card.recipient_email }) });
+  } catch (e) { emailSent = false; console.error('[gift] email de correction non envoyé :', e.message); }
+  res.json({ ok: true, balance_cents: left, email_sent: emailSent });
 }));
 
 /**
@@ -489,7 +531,7 @@ router.post('/gift-cards/:id/resend', requireAdmin, wrap(async (req, res) => {
   try {
     await sendGiftConfirmation(req.salon.id, gift.recipient_email, {
       recipientName: gift.recipient_name,
-      amountEur: (gift.amount_cents / 100).toFixed(2).replace('.', ',') + ' €',
+      amountEur: GC.euros(gift.amount_cents), leftEur: GC.euros((await GC.balanceOf(pool, gift.id)).balance),
       items: giftItems,
       code: gift.code,
       accountUrl: compteLink(req, { email: gift.recipient_email })
@@ -755,7 +797,7 @@ router.get('/client-marketing', requireAdminOrBarber, wrap(async (req, res) => {
   const publishedCards = await LC.cardsForOwner(req.ownerId, { publishedOnly: true });
 
   const [allGifts] = await pool.query(
-    'SELECT id, recipient_name, recipient_phone, recipient_email, amount_cents, items_json, used_at, created_at ' +
+    'SELECT id, recipient_name, recipient_phone, recipient_email, amount_cents, items_json, used_at, voided_at, created_at ' +
     'FROM gift_cards WHERE salon_id = ? ORDER BY created_at DESC',
     [req.salon.id]
   );
@@ -769,11 +811,14 @@ router.get('/client-marketing', requireAdminOrBarber, wrap(async (req, res) => {
       id: g.id,
       amount_cents: g.amount_cents,
       items,
+      blocked: Boolean(g.voided_at),
       used_at: g.used_at ? utcIso(g.used_at) : null,
       created_at: utcIso(g.created_at)
     };
   });
 
+  const giftBal = await GC.balances(pool, relevantGifts.map((g) => g.id));
+  relevantGifts.forEach((g) => { g.balance_cents = giftBal[g.id].balance; });
   const loyaltyT = await thresholdsForOwner(req.ownerId);
   res.json({
     ok: true,
@@ -802,6 +847,7 @@ router.get('/client-marketing', requireAdminOrBarber, wrap(async (req, res) => {
  * "cb" - sinon le comptage du tiroir à la clôture serait faux.
  */
 function addSaleToMethods(byMethod, s) {
+  if (s.payment_method === 'cadeau') return;   // tout payé par carte cadeau : rien d'encaissé (voir giftSummary)
   if (s.payment_method === 'partage' && s.cash_cents != null) {
     const cash = Number(s.cash_cents);
     byMethod.especes = (byMethod.especes || 0) + cash;
@@ -824,6 +870,17 @@ function discountSummary(sales) {
     if (!out.by[who]) out.by[who] = { count: 0, cents: 0 };
     out.by[who].count += 1;
     out.by[who].cents += d;
+  });
+  return out;
+}
+
+/** Cartes cadeaux de la période (Z) : vendues (dans le total encaissé) et utilisées (à part : déjà comptées le jour de leur achat). */
+function giftSummary(sales) {
+  const out = { sold_count: 0, sold_cents: 0, used_count: 0, used_cents: 0 };
+  sales.forEach((s) => {
+    const sold = Number(s.gift_sold_cents) || 0, used = Number(s.gift_cents) || 0;
+    if (sold) { out.sold_count += 1; out.sold_cents += sold; }
+    if (used) { out.used_count += 1; out.used_cents += used; }
   });
   return out;
 }
@@ -870,6 +927,7 @@ router.get('/caisse/current-period', requireAdminOrBarber, wrap(async (req, res)
     by_method: byMethod,
     by_barber: byBarber,
     discounts: discountSummary(sales),
+    gift_cards: giftSummary(sales),
     // Fermeture automatique passée avec des ventes non clôturées : le dashboard affiche « Clôture Z en attente ».
     caisse_lock: await (async () => { const l = await getCaisseLock(req.salon.id, await getSettings(req.salon.id)); return l ? { reason: l.reason, message: l.message } : null; })()
   });
@@ -913,10 +971,10 @@ router.post('/caisse/close', requireAdminOrBarber, wrap(async (req, res) => {
 
       const [sales] = await db.query(
         periodStart
-          ? `SELECT s.id, s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
+          ? `SELECT s.id, s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, s.gift_cents, s.gift_sold_cents, b.name AS barber_name
              FROM sales s LEFT JOIN barbers b ON b.id = s.barber_id
              WHERE s.salon_id = ? AND s.created_at > ?`
-          : `SELECT s.id, s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, b.name AS barber_name
+          : `SELECT s.id, s.payment_method, s.cash_cents, s.total_price_cents, s.barber_id, s.discount_cents, s.discount_by, s.gift_cents, s.gift_sold_cents, b.name AS barber_name
              FROM sales s LEFT JOIN barbers b ON b.id = s.barber_id
              WHERE s.salon_id = ?`,
         periodStart ? [req.salon.id, periodStart] : [req.salon.id]
@@ -992,9 +1050,9 @@ router.post('/caisse/close', requireAdminOrBarber, wrap(async (req, res) => {
         zNumber = maxZ + 1;
         try {
           await db.query(
-            `INSERT INTO cash_closings (id, salon_id, period_start, period_end, total_cents, sales_count, breakdown_json, z_number, starting_cash_cents, by_barber_json, by_item_json, vat_json, closed_by, discount_json)
-             VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [id, req.salon.id, periodStart, total, sales.length, JSON.stringify(byMethod), zNumber, startingCashCents, JSON.stringify(byBarber), JSON.stringify(byItem), JSON.stringify(byVatRate), actorLabel, JSON.stringify(discountSummary(sales))]
+            `INSERT INTO cash_closings (id, salon_id, period_start, period_end, total_cents, sales_count, breakdown_json, z_number, starting_cash_cents, by_barber_json, by_item_json, vat_json, closed_by, discount_json, gift_json)
+             VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [id, req.salon.id, periodStart, total, sales.length, JSON.stringify(byMethod), zNumber, startingCashCents, JSON.stringify(byBarber), JSON.stringify(byItem), JSON.stringify(byVatRate), actorLabel, JSON.stringify(discountSummary(sales)), JSON.stringify(giftSummary(sales))]
           );
           break;
         } catch (err) {
@@ -1144,6 +1202,8 @@ router.get('/caisse/closings/:id', requireAdminOrBarber, wrap(async (req, res) =
   try { byVat = JSON.parse(row.vat_json || '{}'); } catch (e) { byVat = {}; }
   let discounts = null;
   try { discounts = row.discount_json ? JSON.parse(row.discount_json) : null; } catch (e) { discounts = null; }
+  let giftCards = null;
+  try { giftCards = row.gift_json ? JSON.parse(row.gift_json) : null; } catch (e) { giftCards = null; }
 
   res.json({
     ok: true,
@@ -1159,6 +1219,7 @@ router.get('/caisse/closings/:id', requireAdminOrBarber, wrap(async (req, res) =
     by_item: byItem,
     by_vat: byVat,
     discounts,
+    gift_cards: giftCards,
     starting_cash_cents: row.starting_cash_cents,
     grand_total_cents: Number(grandTotal)
   });

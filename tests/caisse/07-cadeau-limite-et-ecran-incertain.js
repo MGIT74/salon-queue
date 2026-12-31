@@ -22,7 +22,7 @@ const lookup = (code, ip) => fetch(BASE + '/api/sales/gift-cards/lookup?code=' +
   const base = '10.' + rnd() + '.' + rnd() + '.';
   const A = base + '1', B = base + '2';
   let r = await lookup(code, A);
-  check('un code valide est retrouve', r.status === 200 && r.body.gift.recipient_name === 'Dest');
+  check('un code valide est retrouve', r.status === 200 && r.body.gift.first_name === 'Dest');
   let last;
   for (let i = 0; i < 14; i++) last = await lookup('ZZZZ000' + (i % 10), A);
   check('14 mauvais codes : toujours des 404 normaux', last.status === 404, String(last.status));

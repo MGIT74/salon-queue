@@ -13,8 +13,8 @@ async function discountsByQueueId(salonId, queueIds) {
   const [rows] = await pool.query(
     `SELECT COALESCE(si.queue_id, s.queue_id) AS qid, s.id AS sale_id, s.discount_label, s.discount_reason, s.discount_by,
             s.ticket_number, s.payment_method, s.created_at,
-            SUM(si.quantity * COALESCE(si.original_price_cents, si.unit_price_cents)) AS original_cents,
-            SUM(si.quantity * si.unit_price_cents) AS paid_cents
+            SUM(CASE WHEN si.original_price_cents IS NOT NULL THEN si.quantity * si.original_price_cents ELSE si.quantity * si.unit_price_cents + si.gift_cents END) AS original_cents,
+            SUM(si.quantity * si.unit_price_cents + si.gift_cents) AS paid_cents
      FROM sales s JOIN sale_items si ON si.sale_id = s.id
      WHERE s.salon_id = ? AND s.discount_cents > 0 AND COALESCE(si.queue_id, s.queue_id) IN (?)
      GROUP BY COALESCE(si.queue_id, s.queue_id), s.id

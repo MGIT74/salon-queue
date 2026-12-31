@@ -18,7 +18,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prendre rendez-vous</title>
-<link rel="stylesheet" href="/app.css?v=71">
+<link rel="stylesheet" href="/app.css?v=72">
 <script>
   // Adresse SANS ?salon=... : on masque la page le temps de savoir si la plateforme heberge plusieurs salons
   // (voir guardMissingSalon) - pour ne jamais montrer, meme une fraction de seconde, un formulaire sans salon.
@@ -51,12 +51,6 @@
   .panel.on { display: block; }
   .back { background: none; border: none; padding: 0; font-family: inherit; font-size: 15px;
           color: var(--accent); font-weight: 500; cursor: pointer; margin-bottom: 18px; }
-  .gift-cancel-btn {
-    display: inline-flex; align-items: center; gap: 7px; background: rgba(255,59,48,.12);
-    color: var(--red); border: none; border-radius: 10px; padding: 9px 16px 9px 12px;
-    font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 18px;
-  }
-  .gift-cancel-btn:active { background: rgba(255,59,48,.22); }
 
   .modal-backdrop {
     display: none; position: fixed; inset: 0; z-index: 100;
@@ -69,37 +63,6 @@
   }
   .eyebrow { font-size: 15px; font-weight: 600; color: var(--grey); margin-bottom: 14px; }
 
-  /* Encart cadeau sur la page RDV - même esprit "vraie carte" que la
-     carte cadeau du compte client (dégradé par défaut, ou photo perso
-     avec dégradé sombre superposé pour garder le texte lisible). */
-  .gift-summary-box {
-    position: relative; overflow: hidden; border-radius: 18px; padding: 16px 18px; margin-bottom: 20px;
-    background: linear-gradient(135deg, #7c3aed, #db2777); color: #fff;
-  }
-  .gift-summary-box.has-bg { background-size: cover; background-position: center; }
-  .gift-summary-box.has-bg::before {
-    content: ''; position: absolute; inset: 0;
-    background: linear-gradient(135deg, rgba(0,0,0,.55), rgba(0,0,0,.25));
-  }
-  .gift-summary-box > * { position: relative; z-index: 1; }
-  .gift-summary-tag {
-    display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700;
-    letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.85); margin-bottom: 12px;
-  }
-  .gift-summary-barber { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-  .gift-summary-avatar {
-    width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0; box-sizing: border-box;
-    display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 17px;
-    background-size: cover; background-position: center; border: 2px solid rgba(255,255,255,.5);
-  }
-  .gift-summary-label { font-size: 12px; color: rgba(255,255,255,.75); margin-bottom: 1px; }
-  .gift-summary-name { font-size: 16px; font-weight: 700; }
-  .gift-summary-items { display: flex; flex-wrap: wrap; gap: 8px; }
-  .gift-summary-chip {
-    display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.18); border-radius: 999px;
-    padding: 6px 13px; font-size: 13px; font-weight: 500;
-  }
-  .gift-summary-chip .chip-qty { font-weight: 700; }
 
   .svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: 10px; margin-bottom: 22px; }
   .svc-card {
@@ -224,17 +187,6 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
 <div id="no-salon" role="alert"><div class="box"><h1>Lien incomplet</h1><p>Cette adresse ne précise pas de salon. Pour prendre rendez-vous, utilisez le lien (ou le QR code) fourni par votre salon.</p></div></div>
 
 
-<div class="modal-backdrop" id="gift-cancel-modal-backdrop" onclick="if(event.target===this)closeGiftCancelModal()">
-  <div class="modal-box">
-    <div style="width:48px;height:48px;border-radius:50%;background:rgba(255,59,48,.12);display:flex;align-items:center;justify-content:center;margin-bottom:14px">
-      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="var(--red)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-4.5-4.2-7-7.7-7-11a7 7 0 0 1 14 0c0 3.3-2.5 6.8-7 11Z"/><path d="M9.5 10.5l2 2 3-3.5"/></svg>
-    </div>
-    <h2 style="margin-bottom:10px">Annuler l'utilisation du cadeau ?</h2>
-    <p style="color:var(--grey);font-size:14.5px;margin-bottom:20px">Le cadeau reste intact et pourra être utilisé plus tard - vous recommencerez juste cette réservation depuis le début.</p>
-    <button class="go" style="background:var(--red)" onclick="confirmCancelGiftBooking()">Oui, annuler cette réservation</button>
-    <button class="go" style="background:var(--fill);color:var(--ink);margin-top:10px" onclick="closeGiftCancelModal()">Non, continuer</button>
-  </div>
-</div>
 
 
 <div class="wrap">
@@ -245,17 +197,6 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
 
   <div class="grp-banner" id="grp-banner" style="display:none"></div>
 
-  <div class="gift-summary-box" id="gift-summary-box" style="display:none">
-    <div class="gift-summary-tag">🎁 Carte cadeau</div>
-    <div class="gift-summary-barber" id="gift-summary-barber-row">
-      <span class="gift-summary-avatar" id="gift-summary-avatar"></span>
-      <div>
-        <div class="gift-summary-label">Rendez-vous avec</div>
-        <div class="gift-summary-name" id="gift-summary-name"></div>
-      </div>
-    </div>
-    <div class="gift-summary-items" id="gift-summary-items"></div>
-  </div>
 
   <section class="panel" id="p-barber">
     <button class="back" id="barber-back-btn" onclick="barberBack()">‹ Retour</button>
@@ -341,11 +282,10 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
   <section class="panel" id="p-gift-code">
     <button class="back" onclick="show('p-barber')">‹ Retour</button>
     <div class="eyebrow">Utiliser un cadeau</div>
-    <p style="color:var(--grey);font-size:14px;margin:-8px 0 22px">Saisissez le code reçu par email.</p>
-    <div class="fld"><label for="gift-code-input">Code</label>
-      <input id="gift-code-input" type="text" placeholder="ABCD1234" style="text-transform:uppercase;letter-spacing:2px;font-size:20px;text-align:center" maxlength="8"></div>
-    <div style="color:var(--red);font-size:14px;min-height:20px;margin-bottom:14px" id="gift-code-error"></div>
-    <button class="go" onclick="lookupGiftCode()">Valider le code</button>
+    <p style="font-size:15.5px;line-height:1.55;margin:-4px 0 20px">Pour payer votre rendez-vous avec une carte cadeau, connectez-vous à votre compte avec l'adresse email qui a reçu le code. Votre solde y apparaît, et vous choisissez votre carte au moment de confirmer.</p>
+    <button class="go" onclick="goLogin(null, true)">Me connecter</button>
+    <button class="go" style="background:var(--fill);color:var(--ink);margin-top:10px" onclick="goSignup()">Créer mon compte</button>
+    <p style="color:var(--grey);font-size:14px;line-height:1.5;margin:18px 0 0">Sans compte : donnez simplement votre code à la caisse du salon.</p>
   </section>
 
   <section class="panel" id="p-service">
@@ -392,10 +332,6 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
 
   <section class="panel" id="p-datetime">
     <button class="back" id="datetime-back-btn" onclick="show('p-products')">‹ Retour</button>
-    <button class="gift-cancel-btn" id="datetime-cancel-btn" style="display:none" onclick="cancelGiftBooking()">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      Annuler l'utilisation du cadeau
-    </button>
     <div class="flow-recap" data-recap></div>
     <div class="dt-split">
       <div class="dt-cal">
@@ -490,10 +426,10 @@ button.gt-opt:active .gt-cta{transform:scale(.96)}
   </section>
 </div>
 
-<script src="/app.js?v=86"></script>
+<script src="/app.js?v=87"></script>
 <script src="/group-booking.js?v=29"></script>
 <style>
-body.staff-mode .gift-summary-box,body.staff-mode .theme-btn,body.staff-mode .login-hint{display:none!important}
+body.staff-mode .theme-btn,body.staff-mode .login-hint{display:none!important}
 /* Mode salon (fenêtre de l'admin / caisse / Mon poste) : la page EST la fenêtre - pas de fond noir ni de carte dans la carte. */
 html.staff-mode,body.staff-mode{background:var(--card)!important}
 body.staff-mode{padding:0!important;align-items:stretch}
@@ -617,32 +553,8 @@ function api(path, opts) {
 function show(id) {
   document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('on'); });
   document.getElementById(id).classList.add('on');
-  renderGiftSummaryBox();
   renderGrpBanner(id);
-  // Un cadeau fixe déjà la prestation et les suppléments - revenir en
-  // arrière depuis l'étape date/heure ne doit surtout pas permettre de
-  // rouvrir l'étape suppléments et d'en ajouter un en plus du cadeau.
-  // On isole donc le client : plus de retour possible, seulement un
-  // abandon explicite (double confirmation) qui repart de zéro.
-  document.getElementById('datetime-back-btn').style.display = activeGift ? 'none' : 'block';
-  document.getElementById('datetime-cancel-btn').style.display = activeGift ? 'inline-flex' : 'none';
   window.scrollTo(0, 0);
-}
-
-/**
- * Abandonne l'utilisation du cadeau en cours (double confirmation :
- * clic sur le bouton, puis validation de la boîte de dialogue) et
- * repart entièrement de zéro, comme un nouveau client qui arrive.
- */
-function cancelGiftBooking() {
-  document.getElementById('gift-cancel-modal-backdrop').classList.add('on');
-}
-function closeGiftCancelModal() {
-  document.getElementById('gift-cancel-modal-backdrop').classList.remove('on');
-}
-function confirmCancelGiftBooking() {
-  closeGiftCancelModal();
-  startNewBooking();
 }
 
 function iconForItem(name) {
@@ -665,10 +577,8 @@ function iconForItem(name) {
 var services = [], extras = [], barbers = [], products = [];
 // Catalogue complet ; services/extras ci-dessus = l'offre DU coiffeur choisi (ses prestations, son tarif).
 var servicesAll = [], extrasAll = [];
-var giftCardImageUrl = '';
 var giftTileImageUrl = '';
 var selBarber = null, selService = null, selExtras = [], selProducts = [], selDate = null, selSlot = null;
-var activeGift = null;
 
 /* ---------- Chargement ---------- */
 function loadCatalog() {
@@ -687,7 +597,6 @@ function loadCatalog() {
     barbers = r[3].items.filter(function (b) { return b.accepts_appointments && hasBookableSchedule(b); });
     var salonName = r[4].salon_name;
     CURRENCY = r[4].currency || 'EUR'; if (r[4].timezone) SALON_TIMEZONE = r[4].timezone;
-    giftCardImageUrl = r[4].gift_card_image_url || '';
     salonWebsite = /^https?:\/\//i.test(r[4].website_url || '') ? r[4].website_url : '';
     giftTileImageUrl = r[4].gift_tile_image_url || '';
     applyAccentColor(r[4].accent_color);
@@ -745,106 +654,16 @@ function applyBarberOffer() {
 
 function selectBarber(el, id) {
   selBarber = id;
-  if (!activeGift) applyBarberOffer();
+  applyBarberOffer();
   document.querySelectorAll('#barber-grid .svc-card').forEach(function (c) { c.classList.remove('sel'); });
   if (el) el.classList.add('sel');
 
-  if (activeGift) {
-    // Prestation et suppléments déjà déterminés par le cadeau -
-    // seuls le coiffeur puis la date/heure restent à choisir.
-    show('p-datetime');
-    var today = salonToday();
-    document.getElementById('rdv-date').min = today;
-    if (!document.getElementById('rdv-date').value || document.getElementById('rdv-date').value < today) document.getElementById('rdv-date').value = today;
-    loadSlots();
-    return;
-  }
   show('p-service');
 }
 
-/**
- * Rappelle, sur l'étape date/heure, le coiffeur retenu et le contenu du
- * cadeau en cours d'utilisation - sans ça le client ne voit plus du
- * tout ce qui a été offert une fois passé cet écran.
- */
-function renderGiftSummaryBox() {
-  var box = document.getElementById('gift-summary-box');
-  if (!activeGift) { box.style.display = 'none'; return; }
-
-  if (giftCardImageUrl) {
-    box.classList.add('has-bg');
-    box.style.backgroundImage = 'url(\'' + giftCardImageUrl + '\')';
-  } else {
-    box.classList.remove('has-bg');
-    box.style.backgroundImage = '';
-  }
-
-  var barber = barbers.find(function (b) { return b.id === selBarber; });
-  var barberRow = document.getElementById('gift-summary-barber-row');
-  if (barber) {
-    var avatarEl = document.getElementById('gift-summary-avatar');
-    if (barber.photo_url) {
-      avatarEl.setAttribute('style', 'background-image:url(\'' + barber.photo_url + '\')');
-      avatarEl.textContent = '';
-    } else {
-      avatarEl.setAttribute('style', 'background:' + barberColorOf(barber));
-      avatarEl.textContent = (barber.name || '?').trim().charAt(0).toUpperCase();
-    }
-    document.getElementById('gift-summary-name').textContent = barber.name;
-    barberRow.style.display = 'flex';
-  } else {
-    barberRow.style.display = 'none';
-  }
-
-  document.getElementById('gift-summary-items').innerHTML = activeGift.items.map(function (it) {
-    // Seuls les produits ont une quantité qui a du sens à afficher (on
-    // peut offrir 3 flacons de parfum) - une prestation ne se répète
-    // pas comme ça, "1x Coupe et barbe" n'apporte rien et alourdit.
-    var qty = (it.item_type === 'product' && it.quantity > 0) ? '<span class="chip-qty">' + it.quantity + '×</span> ' : '';
-    return '<span class="gift-summary-chip">' + qty + esc(it.item_name) + '</span>';
-  }).join('');
-  box.style.display = 'block';
-}
-
-/* ---------- Utiliser un cadeau ---------- */
-function openGiftCodeScreen() {
-  document.getElementById('gift-code-input').value = '';
-  document.getElementById('gift-code-error').textContent = '';
-  show('p-gift-code');
-}
-
-function lookupGiftCode() {
-  var code = document.getElementById('gift-code-input').value.trim().toUpperCase();
-  var errEl = document.getElementById('gift-code-error');
-  errEl.textContent = '';
-  if (!code) { errEl.textContent = 'Entrez le code reçu par email'; return; }
-
-  api('/api/sales/gift-cards/lookup?code=' + encodeURIComponent(code)).then(function (r) {
-    var g = r.gift;
-    if (g.walk_in_only) {
-      errEl.textContent = 'Ce cadeau est utilisable uniquement en salon, sans rendez-vous — présentez-vous directement avec ce code.';
-      return;
-    }
-    var serviceItem = g.items.find(function (it) { return it.item_type === 'service'; });
-    if (!serviceItem || !serviceItem.item_id) {
-      errEl.textContent = "Ce cadeau ne comprend pas de prestation réservable en ligne — présentez-vous directement au salon.";
-      return;
-    }
-    var extraItems = g.items.filter(function (it) { return it.item_type === 'extra' && it.item_id; });
-
-    activeGift = g;
-    selService = serviceItem.item_id;
-    selExtras = extraItems.map(function (it) { return it.item_id; });
-
-    // Le client choisit librement son coiffeur : il n'est plus bloqué sur
-    // celui qui a encaissé le cadeau en caisse.
-    document.querySelectorAll('#barber-grid .svc-card').forEach(function (c) { c.classList.remove('sel'); });
-    document.getElementById('barber-eyebrow').textContent = 'Cadeau de ' + g.recipient_name + ' — choisissez le coiffeur';
-    show('p-barber');
-  }).catch(function (err) {
-    errEl.textContent = err.message;
-  });
-}
+/* ---------- Carte cadeau ----------
+   Le code seul ne suffit pas pour réserver : il faut être connecté au compte du bénéficiaire (le code sert à la caisse). */
+function openGiftCodeScreen() { show('p-gift-code'); }
 
 function renderServiceGrid() {
   vitrineRender({ kind: 'services', gridId: 'svc-grid', items: services, chosen: selService ? [selService] : [], onclick: "selectService(this,'{id}')" });
@@ -1178,14 +997,6 @@ function goToContactStep() {
   var when = new Date(selDate + 'T' + selSlot.time).toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long' }) + ' à ' + selSlot.time;
   document.getElementById('contact-summary').textContent = when + ' — ' + svcLabel(s ? s.name : '', extraNames);
 
-  // Cadeau : coordonnées du bénéficiaire déjà connues, pré-remplies
-  // mais toujours modifiables (au cas où il faudrait les corriger).
-  if (activeGift) {
-    document.getElementById('rdv-name').value = activeGift.recipient_name || '';
-    document.getElementById('rdv-email').value = activeGift.recipient_email || '';
-    fillPhone('rdv', activeGift.recipient_phone);
-  }
-
   show('p-contact');
 }
 
@@ -1234,13 +1045,12 @@ function submitAppointment() {
       products: selProducts.map(function (id) { return { id: id, quantity: 1 }; }),
       // « Premier disponible » : le serveur choisit le coiffeur au moment de confirmer.
       barber_id: selBarber === '' ? null : selSlot.barberId, date: selDate, time: selSlot.time,
-      gift_id: activeGift ? activeGift.id : null,
       base_url: window.location.origin + window.location.pathname + (SALON_SLUG ? '?salon=' + SALON_SLUG : '')
   }, 'p-contact', function (r) {
     var s = services.find(function (x) { return x.id === selService; });
     var exNames = selExtras.map(function (id) { var e = extras.find(function (x) { return x.id === id; }); return e ? e.name : ''; });
     var when = new Date(selDate + 'T' + selSlot.time).toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long' }) + ' à ' + selSlot.time;
-    document.getElementById('confirm-details').textContent = when + ' — ' + (s ? s.name : svcLabel('', exNames)) + (r && r.barber_name ? ' · Votre coiffeur : ' + r.barber_name : '') + (activeGift ? ' (cadeau utilisé — présentez ce cadeau à votre coiffeur)' : '');
+    document.getElementById('confirm-details').textContent = when + ' — ' + (s ? s.name : svcLabel('', exNames)) + (r && r.barber_name ? ' · Votre coiffeur : ' + r.barber_name : '');
     show('p-confirmed'); redirectToSalonSite('p-confirmed');
   }).catch(function (e) {
     toast(e.message, true);
@@ -1252,7 +1062,7 @@ function submitAppointment() {
 function startNewBooking() {
   stopSiteRedirect();
   soloMode();
-  selBarber = null; selService = null; selExtras = []; selProducts = []; selDate = null; selSlot = null; activeGift = null;
+  selBarber = null; selService = null; selExtras = []; selProducts = []; selDate = null; selSlot = null;
   document.getElementById('barber-eyebrow').textContent = 'Choisissez votre coiffeur';
   document.getElementById('rdv-name').value = '';
   document.getElementById('rdv-email').value = '';
@@ -1550,7 +1360,7 @@ function cartStart(people) {
 }
 
 function resetSelection() {
-  selBarber = null; selService = null; selExtras = []; selProducts = []; selDate = null; selSlot = null; activeGift = null;
+  selBarber = null; selService = null; selExtras = []; selProducts = []; selDate = null; selSlot = null;
   document.getElementById('rdv-date').value = '';
   document.getElementById('date-next-btn').disabled = true;
   document.getElementById('slots-grid').innerHTML = '<div class="empty">Choisissez une date</div>';
@@ -1592,8 +1402,8 @@ function serviceBack() {
 // Salon, a plusieurs : coiffeurs proposes au-dessus des creneaux - ceux qui font la prestation et les supplements
 // choisis, plus « Premier disponible ». Changer de coiffeur relit les creneaux tout de suite.
 function staffBarberChoice() { return !!(STAFF_BRIDGE && grp); }
-// En ligne aussi (sauf carte cadeau, dont le coiffeur peut etre impose) : changer de coiffeur sans refaire la reservation.
-function dtBarberChoice() { return staffBarberChoice() || (!STAFF_BRIDGE && !activeGift); }
+// En ligne aussi : changer de coiffeur sans refaire la reservation.
+function dtBarberChoice() { return staffBarberChoice() || !STAFF_BRIDGE; }
 function renderDtBarbers() {
   var box = document.getElementById('dt-barbers');
   if (!box) return;

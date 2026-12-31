@@ -1728,3 +1728,62 @@ CREATE TABLE IF NOT EXISTS wallet_apple_devices (
 SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sales' AND column_name = 'cash_received_cents');
 SET @sql := IF(@c = 0, 'ALTER TABLE sales ADD COLUMN cash_received_cents INT NULL', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ============================================================
+-- Carte cadeau en CRÉDIT (déc. 2026) : une carte = un montant qui se dépense en plusieurs fois. Le solde n'est jamais stocké :
+-- c'est la somme des mouvements (gift_card_moves), qu'on n'efface et ne modifie jamais (une erreur = une nouvelle ligne).
+--   load   : achat de la carte (+)            use    : payé avec la carte en caisse (-)
+--   adjust : correction de l'admin (+ ou -)   refund : vente annulée, crédit rendu (+)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS gift_card_moves (
+  id CHAR(36) PRIMARY KEY,
+  salon_id CHAR(36) NOT NULL,
+  gift_card_id CHAR(36) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  amount_cents INT NOT NULL,
+  label VARCHAR(255) NULL,
+  by_name VARCHAR(100) NULL,
+  sale_id CHAR(36) NULL,
+  queue_id CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  KEY idx_gcm_card (gift_card_id, created_at),
+  KEY idx_gcm_sale (sale_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Complément payé par carte bancaire : la part « carte cadeau » est gardée quelques minutes, le temps que le terminal réponde
+-- (id = numéro de la demande d'encaissement de la caisse).
+CREATE TABLE IF NOT EXISTS gift_card_holds (
+  id VARCHAR(64) PRIMARY KEY,
+  gift_card_id CHAR(36) NOT NULL,
+  amount_cents INT NOT NULL,
+  expires_at DATETIME NOT NULL,
+  KEY idx_gch_card (gift_card_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Vente : part payée avec une carte cadeau. total_price_cents reste l'argent ENCAISSÉ (la carte a déjà été comptée à son achat).
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sales' AND column_name = 'gift_cents');
+SET @sql := IF(@c = 0, 'ALTER TABLE sales ADD COLUMN gift_cents INT NOT NULL DEFAULT 0, ADD COLUMN gift_card_id CHAR(36) NULL, ADD COLUMN gift_left_cents INT NULL, ADD COLUMN gift_sold_cents INT NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+-- Ligne : part payée avec la carte (total de la ligne). Prix réel de la ligne = unit_price_cents * quantity + gift_cents.
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sale_items' AND column_name = 'gift_cents');
+SET @sql := IF(@c = 0, 'ALTER TABLE sale_items ADD COLUMN gift_cents INT NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+-- Rendez-vous réservé avec la carte : montant mis de côté (rendu tout seul si le RDV est annulé ou si le client ne vient pas).
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'appointments' AND column_name = 'gift_hold_cents');
+SET @sql := IF(@c = 0, 'ALTER TABLE appointments ADD COLUMN gift_hold_cents INT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'cash_closings' AND column_name = 'gift_json');
+SET @sql := IF(@c = 0, 'ALTER TABLE cash_closings ADD COLUMN gift_json TEXT NULL', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- Cartes d'avant : tout leur montant devient du crédit (même code). Une carte déjà utilisée repart à 0 €. Rejouable sans effet.
+INSERT INTO gift_card_moves (id, salon_id, gift_card_id, kind, amount_cents, label, sale_id, queue_id, created_at)
+  SELECT UUID(), g.salon_id, g.id, 'use', -g.amount_cents, 'Carte utilisée (ancien fonctionnement)', NULL, g.used_queue_id, g.used_at
+  FROM gift_cards g WHERE g.used_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gift_card_moves m WHERE m.gift_card_id = g.id);
+INSERT INTO gift_card_moves (id, salon_id, gift_card_id, kind, amount_cents, label, sale_id, created_at)
+  SELECT UUID(), g.salon_id, g.id, 'load', g.amount_cents, 'Achat de la carte', g.sale_id, g.created_at
+  FROM gift_cards g WHERE NOT EXISTS (SELECT 1 FROM gift_card_moves m WHERE m.gift_card_id = g.id AND m.kind = 'load');
+-- RDV déjà pris avec une carte (elle était bloquée en entier) : son montant est mis de côté pour ce RDV.
+UPDATE appointments a JOIN gift_cards g ON g.pending_appointment_id = a.id
+  SET a.gift_hold_cents = g.amount_cents WHERE a.gift_hold_cents IS NULL AND g.used_at IS NULL;
+UPDATE gift_cards SET pending_appointment_id = NULL WHERE pending_appointment_id IS NOT NULL;

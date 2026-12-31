@@ -185,10 +185,10 @@ const L = (name, price, orig, extra) => Object.assign({ item_type: 'service', it
 
     // Carte cadeau : bloquée.
     await setTicket([L('Coupe', 2000)]);
-    await p.evaluate(() => { ticketDiscount = { mode: 'pct', value: 10, scope: 'all', reason: 'x' }; renderTicket(); document.getElementById('gift-checkbox').checked = true; });
+    await p.evaluate(() => { ticketDiscount = { mode: 'pct', value: 10, scope: 'all', reason: 'x' }; ticket.push({ item_type: 'product', item_id: null, item_name: 'Carte cadeau', unit_price_cents: 5000, quantity: 1, barber_id: 'b1', gift_card: true, gift_to: { name: 'A', phone: '1', email: 'a@b.fr' } }); renderTicket(); });
     await p.click('#pay-especes'); await p.waitForTimeout(600);
-    check('cadeau + remise : refusé avant tout encaissement', await p.evaluate(() => !paymentInFlight && ticket.length === 1));
-    await p.evaluate(() => { document.getElementById('gift-checkbox').checked = false; clearTicket(); });
+    check('cadeau + remise : refusé avant tout encaissement', await p.evaluate(() => !paymentInFlight && ticket.length === 2 && !document.querySelector('.cc-box')));
+    await p.evaluate(() => clearTicket());
 
     // Historique de caisse : badge
     await p.evaluate(() => loadCaisseHistory()); await p.waitForTimeout(1200);
