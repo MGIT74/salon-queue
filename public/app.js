@@ -455,6 +455,12 @@ function buildZText(r, o) {
     out.push(twoCols('CA net', money(dz.gross_cents - dz.total_cents)));
     Object.keys(dz.by || {}).forEach(function (k) { push(row(k + ' (' + dz.by[k].count + ')', '-' + money(dz.by[k].cents))); });
   }
+  var gz = r.gift_cards;
+  if (gz && (gz.sold_count || gz.used_count)) {
+    out.push(sep()); out.push('CARTES CADEAUX');
+    if (gz.sold_count) push(row('Vendues (' + gz.sold_count + ', dans le total)', money(gz.sold_cents)));
+    if (gz.used_count) push(row('Utilisees (' + gz.used_count + ', hors total)', money(gz.used_cents)));
+  }
   var cash = (r.breakdown || {}).especes || 0, start = r.starting_cash_cents || 0;
   out.push(sep()); out.push('FOND DE CAISSE');
   push(row('Fond de caisse (reste en caisse)', money(start)));
@@ -1018,6 +1024,15 @@ function zDiscountHtml(r) {
     '<div class="zline"><span>Remises accordées (' + d.count + ')</span><span>−' + eur(d.total_cents) + '</span></div>' +
     '<div class="zline total"><span>Chiffre d\'affaires net</span><span>' + eur(d.gross_cents - d.total_cents) + '</span></div>' +
     by.map(function (b) { return '<div class="zline"><span>' + esc(b.name) + ' (' + b.count + ')</span><span>−' + eur(b.cents) + '</span></div>'; }).join('');
+}
+
+/** Section « Cartes cadeaux » (ticket Z et période en cours) : vendues = déjà dans le total ; utilisées = hors total (encaissées à l'achat). */
+function zGiftHtml(r, line) {
+  var g = r && r.gift_cards;
+  if (!g || !(g.sold_count || g.used_count)) return '';
+  var row = line || function (a, b) { return '<div class="zline"><span>' + a + '</span><span>' + b + '</span></div>'; };
+  return (g.sold_count ? row('Cartes cadeaux vendues (' + g.sold_count + '), dans le total', eur(g.sold_cents)) : '') +
+    (g.used_count ? row('Payé avec une carte cadeau (' + g.used_count + '), hors total', eur(g.used_cents)) : '');
 }
 
 function apptInfoRowsHtml(a) {

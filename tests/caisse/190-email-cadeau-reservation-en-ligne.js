@@ -1,5 +1,5 @@
 // Email « Votre cadeau » : en plus du salon (accueil / borne), il explique la réservation EN LIGNE : compte client ouvert
-// avec cet email -> « Mes cadeaux », ou le code saisi pendant la réservation en ligne, avec un bouton vers le compte.
+// avec cet email -> « Ma carte cadeau », ou le code saisi pendant la réservation en ligne, avec un bouton vers le compte.
 const fs = require('fs'), path = require('path');
 const nodemailer = require('nodemailer');
 const sent = [];
@@ -21,13 +21,13 @@ const KEYS = ['smtp_host', 'salon_name'];
     await mailer.sendGiftConfirmation('s1', 'eric@test.fr', { recipientName: 'eric', amountEur: '20,00 €', items: [{ quantity: 1, item_name: 'Coupe' }], code: 'BQF4R9MT', accountUrl: url });
     const m = sent[0] || {};
     check('code toujours présent', m.html.includes('BQF4R9MT') && m.text.includes('BQF4R9MT'));
-    check('en ligne : compte client avec cet email -> « Mes cadeaux »', m.html.includes('compte client') && m.html.includes('« Mes cadeaux »') && m.text.includes('« Mes cadeaux »'));
-    check('en ligne : code saisi pendant la réservation en ligne', m.html.includes('lors de votre réservation en ligne') && m.text.includes('lors de votre réservation en ligne'));
-    check('bouton « Réserver en ligne avec mon cadeau » vers le compte du salon', m.html.includes('href="' + url + '"') && m.html.includes('Réserver en ligne avec mon cadeau') && m.text.includes(url));
-    check('au salon : accueil ou borne (conservé)', m.html.includes('accueil') && m.html.includes('borne'));
+    check('en ligne : compte client avec cet email -> « Ma carte cadeau »', m.html.includes('compte client') && m.html.includes('« Ma carte cadeau »') && m.text.includes('« Ma carte cadeau »'));
+    check('se dépense en plusieurs fois', [m.html, m.text].every((x) => x.includes('en plusieurs fois') && !x.includes('une seule fois')));
+    check('bouton « Voir ma carte et réserver » vers le compte du salon', m.html.includes('href="' + url + '"') && m.html.includes('Voir ma carte et réserver') && m.text.includes(url));
+    check('au salon : caisse ou borne', m.html.includes('caisse') && m.html.includes('borne'));
     sent.length = 0;
     await mailer.sendGiftConfirmation('s1', 'eric@test.fr', { recipientName: 'eric', amountEur: '20,00 €', items: [{ quantity: 1, item_name: 'Coupe' }], code: 'BQF4R9MT' });
-    check('sans lien connu : pas de bouton vide', !sent[0].html.includes('<a href=""') && !sent[0].html.includes('Réserver en ligne avec mon cadeau'));
+    check('sans lien connu : pas de bouton vide', !sent[0].html.includes('<a href=""') && !sent[0].html.includes('Voir ma carte et réserver'));
   } finally {
     await pool.query('DELETE FROM settings WHERE salon_id = ? AND `key` IN (?)', ['s1', KEYS]);
     if (old.length) await pool.query('INSERT INTO settings (salon_id, `key`, value, updated_at) VALUES ' + old.map(() => '(?, ?, ?, NOW())').join(', '), old.flatMap((r) => ['s1', r.key, r.value]));

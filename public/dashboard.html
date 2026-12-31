@@ -56,7 +56,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=71">
+<link rel="stylesheet" href="/app.css?v=72">
 <style>
   .wrap { max-width: none; margin: 0; padding: clamp(16px,1.8vw,28px); }
 
@@ -821,6 +821,14 @@
   .gift-info-grid .f-coif { grid-area: coif; }
   .gift-info-grid .f-achete { grid-area: achete; }
   .gift-info-grid .f-utilise { grid-area: utilise; }
+  .gift-info-grid .gift-left-amt { font-size: 15px; } .gift-left-lbl { display: none; }
+  .gift-total { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; padding: 16px 18px; border-radius: 14px; background: var(--fill); }
+  .gift-total span { font-size: 15px; } .gift-total small { display: block; margin-top: 2px; font-size: 13px; color: var(--grey); } .gift-total b { font-size: 26px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .gift-h-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 12px; text-align: left; } .gift-h-left { display: block; font-size: 30px; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .gift-h-list { max-height: 260px; overflow-y: auto; margin-bottom: 16px; text-align: left; }
+  .gift-h-row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--sep); font-size: 15px; } .gift-h-row span { min-width: 0; overflow-wrap: anywhere; } .gift-h-row small { display: block; margin-top: 2px; font-size: 13px; color: var(--grey); } .gift-h-row > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .gift-fix-seg { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 99px; background: var(--fill); } .gift-fix-seg button { flex: 1; min-height: 42px; border: 0; border-radius: 99px; background: none; color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; } .gift-fix-seg button[aria-checked="true"] { background: var(--card); box-shadow: 0 1px 5px rgba(0,0,0,.25); }
+  .gift-fix-f { display: block; margin-bottom: 10px; font-size: 14px; color: var(--grey); text-align: left; } .gift-fix-f input { margin-top: 5px; }
   .gift-info-head { margin-top: 0; padding-bottom: 6px; border-bottom: 1px solid var(--sep); }
   .gift-info-head .f, .gift-info-head .f-name { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; font-weight: 600; color: var(--grey); }
   .loyalty-info-grid {
@@ -871,7 +879,7 @@
     .gift-info-grid .f { white-space: normal; overflow: visible; text-overflow: clip; }
     .gift-info-grid .f-code { text-align: right; }
     .gift-info-grid .f-achete { color: var(--grey); font-size: 12px; text-align: right; }
-    .gift-info-grid .f-utilise { color: var(--grey); font-size: 12px; }
+    .gift-info-grid .f-utilise { color: var(--grey); font-size: 14px; } .gift-left-lbl { display: inline; }
 
 
     #loyalty-accounts-list .item-actions, #gift-cards-list .item-actions {
@@ -2349,7 +2357,7 @@
 
     <div class="card-box">
       <div class="admin-head" style="margin-bottom:4px">
-        <h3 style="margin:0">Cadeaux vendus</h3>
+        <h3 style="margin:0">Cartes cadeaux</h3>
         <div class="fld" style="margin:0"><label for="gifts-per-page">Par page</label>
           <select id="gifts-per-page" onchange="changeGiftsPerPage(this.value)">
             <option value="5">5</option>
@@ -2358,13 +2366,14 @@
           </select>
         </div>
       </div>
-      <p class="hint">Historique des cadeaux achetés dans ce salon.</p>
+      <p class="hint">Chaque carte est un crédit qui se dépense en plusieurs fois. Touchez « Historique » pour voir ses mouvements ou corriger son solde.</p>
+      <div class="gift-total"><span>Total encore à utiliser<small>Argent déjà encaissé, prestations encore à faire</small></span><b id="gift-outstanding">—</b></div>
       <div class="fld" style="margin-bottom:12px"><input id="gift-search" type="text" placeholder="Rechercher (nom, email, téléphone, code, coiffeur)…" oninput="filterGiftCards(this.value)"></div>
       <div class="item" id="gift-list-head" style="background:none;box-shadow:none;border-radius:0;margin-bottom:0;padding:0 4px">
         <div class="item-main">
           <div class="gift-info-grid gift-info-head">
             <div class="f f-name">Nom</div><div class="f f-tel">Téléphone</div><div class="f f-code">Code</div>
-            <div class="f f-coif">Coiffeur</div><div class="f f-achete">Acheté le</div><div class="f f-utilise">Utilisé le</div>
+            <div class="f f-coif">Coiffeur</div><div class="f f-achete">Acheté le</div><div class="f f-utilise">Reste</div>
           </div>
         </div>
         <div class="item-actions" style="visibility:hidden"></div>
@@ -3374,7 +3383,7 @@
   </div>
 </div>
 
-<script src="/app.js?v=86"></script>
+<script src="/app.js?v=87"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/daterange.js?v=4"></script>
@@ -4715,11 +4724,11 @@ function renderDrawerMarketing(r) {
   if (r.gifts && r.gifts.length) {
     r.gifts.forEach(function (g) {
       var itemsList = g.items.map(function (it) { return it.quantity + ' × ' + it.item_name; }).join(', ');
-      var label = g.used_at ? '🎁 Cadeau utilisé' : '🎁 Cadeau disponible';
-      var color = g.used_at ? 'var(--grey)' : 'var(--green)';
+      var label = g.blocked ? '🎁 Carte cadeau bloquée' : g.balance_cents <= 0 ? '🎁 Carte cadeau terminée' : '🎁 Carte cadeau : reste ' + eur(g.balance_cents);
+      var color = g.blocked || g.balance_cents <= 0 ? 'var(--grey)' : 'var(--green)';
       parts.push(
         '<div class="detail-row" style="flex-direction:column;align-items:flex-start;gap:2px">' +
-        '<span class="detail-label" style="color:' + color + '">' + label + ' (' + eur(g.amount_cents) + ')</span>' +
+        '<span class="detail-label" style="color:' + color + '">' + label + ' (sur ' + eur(g.amount_cents) + ')</span>' +
         '<span class="detail-value" style="font-weight:400">' + esc(itemsList) + '</span></div>'
       );
     });
@@ -6131,7 +6140,7 @@ function localDateStr(d) {
 /* ---------- Fiche coiffeur : historique (prestations + encaissements) de la période des statistiques ---------- */
 var bpHistTab = {};    // { [barberId]: 'done' | 'pay' }
 var bpHistData = {};   // { [barberId]: { done: [], pay: [] } }
-var BP_PAY_LABEL = { especes: 'espèces', cb: 'CB', partage: 'espèces + CB', autre: 'autre' };
+var BP_PAY_LABEL = { especes: 'espèces', cb: 'CB', partage: 'espèces + CB', autre: 'autre', cadeau: 'carte cadeau' };
 function bpHistSwitch(id, k) {
   bpHistTab[id] = k;
   var box = document.getElementById('bp-hist-' + id); if (!box) return;
@@ -6198,7 +6207,7 @@ function bpHistRender(id) {
       var what = sh.items.map(function (it) { return (Number(it.quantity) > 1 ? it.quantity + ' × ' : '') + it.item_name; }).join(' + ');
       return '<div class="bp-hist-it"><span class="bp-hist-tm">' + (many2 ? '<small>' + multiDay(s.created_at) + '</small>' : '') + hm(s.created_at) + '</span>' +
         '<div class="bp-hist-mid"><b>' + esc(who.join(', ') || s.client_name || 'Vente') + badge + '</b><small>' + esc(what) + ' · ' + esc(BP_PAY_LABEL[s.payment_method] || s.payment_method || '') +
-          (s.ticket_number ? ' · ticket #' + esc(s.ticket_number) : '') + (other ? ' · ticket de ' + esc(other) : '') + '</small></div>' +
+          (Number(s.gift_cents) > 0 ? ' · ' + eur(s.gift_cents) + ' par carte cadeau' : '') + (s.ticket_number ? ' · ticket #' + esc(s.ticket_number) : '') + (other ? ' · ticket de ' + esc(other) : '') + '</small></div>' +
         '<div class="bp-hist-amt">' + eur(sh.cents) + (s.advance ? '<small>avant sa coupe</small>' : '') + '</div></div>';
     }).join('') : '<div class="hint" style="margin:0;text-align:center;padding:12px 0">Aucun encaissement sur cette période</div>';
     tot.innerHTML = d.pay.length ? '<span>' + d.pay.length + ' encaissement' + (d.pay.length > 1 ? 's' : '') + '</span><b>' + eur(sum) + '</b>' : '';
@@ -6988,6 +6997,7 @@ function loadMarketingTab() {
   api('/api/owner/gift-cards').then(function (r) {
     giftCardsDataAll = r.items;
     giftCardsData = r.items;
+    document.getElementById('gift-outstanding').textContent = eur(r.outstanding_cents || 0);
     giftsPage = 1;
     document.getElementById('gift-search').value = '';
     renderGiftCardsList();
@@ -7122,27 +7132,27 @@ function renderGiftCardsList() {
 
   var list = document.getElementById('gift-cards-list');
   list.innerHTML = giftCardsData.length === 0
-    ? '<div class="empty">Aucun cadeau vendu pour le moment</div>'
+    ? '<div class="empty">Aucune carte cadeau vendue pour le moment</div>'
     : pageItems.map(function (g) {
         var itemsList = g.items.map(function (it) { return it.quantity + ' × ' + it.item_name; }).join(', ');
-        var statusLabel = g.used_at ? 'Utilisé' : (g.voided_at ? 'Désactivé' : 'Non utilisé');
-        var statusColor = g.used_at ? 'var(--grey)' : (g.voided_at ? 'var(--orange)' : 'var(--green)');
+        var statusLabel = g.voided_at ? 'Bloquée' : (g.balance_cents <= 0 ? 'Terminée' : 'Active');
+        var statusColor = g.voided_at ? 'var(--orange)' : (g.balance_cents <= 0 ? 'var(--grey)' : 'var(--green)');
         var fmtDate = function (iso) { return new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
         var infoGrid = '<div class="item-name">' + esc(g.recipient_name) + ' — ' + eur(g.amount_cents) + '</div>' +
           '<div class="f f-tel"><b>' + esc(g.recipient_phone) + '</b></div>' +
           '<div class="f f-code"><b>' + esc(g.code || '—') + '</b></div>' +
           '<div class="f f-coif"><b>' + esc(g.barber_name || 'Non désigné') + '</b></div>' +
           '<div class="f f-achete"><b>' + fmtDate(g.created_at) + '</b></div>' +
-          '<div class="f f-utilise">' + (g.used_at ? '<b>' + fmtDate(g.used_at) + '</b>' : '') + '</div>' +
+          '<div class="f f-utilise"><span class="gift-left-lbl">Reste </span><b class="gift-left-amt">' + eur(g.balance_cents) + '</b></div>' +
           '<div class="item-email">' + esc(g.recipient_email) + '</div>' +
           '<div class="item-meta">' + esc(itemsList) + '</div>';
         var safeName = esc(g.recipient_name).replace(/'/g, "\\'");
         return '<div class="item">' +
           '<div class="item-main"><div class="gift-info-grid">' + infoGrid + '</div></div>' +
           '<div class="item-actions">' +
-            (g.used_at ? '' : '<button class="btn btn-soft" onclick="resendGiftCode(\'' + g.id + '\')" style="font-size:13px;padding:6px 12px">Renvoyer le code</button>') +
-            (g.used_at ? '' : '<button class="btn btn-soft" onclick="toggleGiftCardVoid(\'' + g.id + '\', \'' + safeName + '\', ' + (g.voided_at ? 'true' : 'false') + ')" style="font-size:13px;padding:6px 12px">' + (g.voided_at ? 'Réactiver' : 'Désactiver') + '</button>') +
-            '<button class="btn btn-ghost" onclick="deleteGiftCard(\'' + g.id + '\', \'' + safeName + '\')" style="font-size:13px;padding:6px 12px;color:var(--red)">Supprimer</button>' +
+            '<button class="btn btn-soft" onclick="openGiftHistory(\'' + g.id + '\')" style="font-size:13px;padding:6px 12px">Historique</button>' +
+            (g.balance_cents <= 0 ? '' : '<button class="btn btn-soft" onclick="resendGiftCode(\'' + g.id + '\')" style="font-size:13px;padding:6px 12px">Renvoyer le code</button>') +
+            (g.balance_cents <= 0 ? '' : '<button class="btn btn-soft" onclick="toggleGiftCardVoid(\'' + g.id + '\', \'' + safeName + '\', ' + (g.voided_at ? 'true' : 'false') + ')" style="font-size:13px;padding:6px 12px">' + (g.voided_at ? 'Débloquer' : 'Bloquer') + '</button>') +
             '<span style="color:' + statusColor + ';font-size:13px;font-weight:600;align-self:center">' + statusLabel + '</span>' +
           '</div>' +
           '</div>';
@@ -7153,31 +7163,54 @@ function renderGiftCardsList() {
 
 function toggleGiftCardVoid(id, name, currentlyVoided) {
   var msg = currentlyVoided
-    ? 'Réactiver le bon cadeau de ' + name + ' ? Il redeviendra utilisable.'
-    : 'Désactiver le bon cadeau de ' + name + ' ? Il ne pourra plus être utilisé (sans le supprimer).';
-  showConfirm(msg, { title: currentlyVoided ? 'Réactiver le cadeau' : 'Désactiver le cadeau' })
+    ? 'Débloquer la carte cadeau de ' + name + ' ? Son crédit redeviendra utilisable.'
+    : 'Bloquer la carte cadeau de ' + name + ' ? Elle ne pourra plus payer, ni en caisse ni en ligne. Son solde est gardé et vous pourrez la débloquer.';
+  showConfirm(msg, { title: currentlyVoided ? 'Débloquer la carte' : 'Bloquer la carte' })
     .then(function (ok) {
       if (!ok) return;
       api('/api/owner/gift-cards/' + id + '/void', { method: 'POST' })
         .then(loadMarketingTab)
-        .then(function () { toast(currentlyVoided ? 'Cadeau réactivé' : 'Cadeau désactivé'); })
+        .then(function () { toast(currentlyVoided ? 'Carte débloquée' : 'Carte bloquée'); })
         .catch(function (e) { toast(e.message, true); });
     });
 }
 
-function deleteGiftCard(id, name) {
-  showConfirm('Supprimer définitivement le bon cadeau de ' + name + ' ? Cette action est irréversible.', { title: 'Supprimer le cadeau', danger: true, confirmLabel: 'Continuer' })
-    .then(function (ok) {
-      if (!ok) return;
-      return showConfirm('Confirmez-vous vraiment la suppression du bon cadeau de ' + name + ' ?', { title: 'Dernière confirmation', danger: true, confirmLabel: 'Supprimer définitivement' });
-    })
-    .then(function (ok) {
-      if (!ok) return;
-      api('/api/owner/gift-cards/' + id, { method: 'DELETE' })
-        .then(loadMarketingTab)
-        .then(function () { toast('Cadeau supprimé'); })
-        .catch(function (e) { toast(e.message, true); });
-    });
+/** Mouvements d'une carte (achat, dépenses, corrections) et correction du solde par l'admin. Aucune ligne ne s'efface. */
+function openGiftHistory(id) {
+  var g = giftCardsDataAll.find(function (x) { return x.id === id; });
+  if (!g) return;
+  var overlay = _buildModal('<div class="gift-h-head"><div><div class="modal-title" style="margin:0">' + esc(g.recipient_name) + '</div><span class="hint" style="margin:0">Code ' + esc(g.code || '—') + '</span></div>' +
+      '<div style="text-align:right"><span class="hint" style="margin:0">Reste</span><b class="gift-h-left">' + eur(g.balance_cents) + '</b></div></div>' +
+    (g.held_cents > 0 ? '<div class="hint" style="margin:0 0 8px">Dont ' + eur(g.held_cents) + ' mis de côté pour un rendez-vous.</div>' : '') +
+    '<div class="gift-h-list">' + g.moves.map(function (m) {
+      var title = m.kind === 'load' ? 'Achat de la carte' : m.label || 'Utilisation';
+      return '<div class="gift-h-row"><span><b>' + esc(title) + '</b><small>' + new Date(m.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
+        (m.by ? ' · ' + (m.kind === 'load' ? 'encaissée par ' : m.kind === 'adjust' ? 'corrigé par ' : 'par ') + esc(m.by) : '') + '</small></span><b>' + (m.amount_cents > 0 ? '+' : '−') + eur(Math.abs(m.amount_cents)) + '</b></div>';
+    }).join('') + '</div>' +
+    '<div id="gift-fix" style="display:none"><div class="gift-fix-seg" role="radiogroup" aria-label="Sens de la correction"><button type="button" role="radio" data-sign="-1" aria-checked="true">Retirer</button><button type="button" role="radio" data-sign="1" aria-checked="false">Ajouter</button></div>' +
+      '<label class="gift-fix-f">Montant<input id="gift-fix-amount" class="modal-input" type="text" inputmode="decimal" placeholder="Ex. 15" autocomplete="off"></label>' +
+      '<label class="gift-fix-f">Motif (visible par le client)<input id="gift-fix-reason" class="modal-input" type="text" maxlength="120" placeholder="Ex. Coupe homme déjà faite" autocomplete="off"></label>' +
+      '<label class="gift-fix-f">Mot de passe admin<input id="gift-fix-pw" class="modal-input" type="password" autocomplete="off"></label><div class="modal-error" id="gift-fix-err" role="alert"></div></div>' +
+    '<div class="modal-actions"><button class="btn btn-soft" id="gift-h-close">Fermer</button><button class="btn btn-primary" id="gift-h-fix">Corriger le solde</button></div>');
+  var $ = function (s) { return overlay.querySelector(s); }, sign = -1;
+  $('#gift-h-close').onclick = function () { _closeModal(overlay); };
+  overlay.querySelectorAll('[data-sign]').forEach(function (b) {
+    b.onclick = function () { sign = Number(b.dataset.sign); overlay.querySelectorAll('[data-sign]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); }); };
+  });
+  $('#gift-h-fix').onclick = function () {
+    var btn = this, err = $('#gift-fix-err');
+    if ($('#gift-fix').style.display === 'none') { $('#gift-fix').style.display = ''; $('.gift-h-list').style.display = 'none'; btn.textContent = 'Valider'; $('#gift-fix-amount').focus(); return; }
+    var t = $('#gift-fix-amount').value.replace(/\s/g, '').replace('€', '').replace(',', '.');
+    var cents = /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(parseFloat(t) * 100) : 0;
+    if (!cents) { err.textContent = 'Entrez un montant, par exemple 15 ou 7,50.'; return; }
+    if ($('#gift-fix-reason').value.trim().length < 3) { err.textContent = 'Indiquez le motif de la correction.'; return; }
+    err.textContent = ''; btn.disabled = true;
+    api('/api/owner/gift-cards/' + id + '/adjust', { method: 'POST', body: { amount_cents: sign * cents, reason: $('#gift-fix-reason').value.trim(), password: $('#gift-fix-pw').value } }).then(function (r) {
+      _closeModal(overlay);
+      loadMarketingTab();
+      toast('Solde corrigé : il reste ' + eur(r.balance_cents) + (r.email_sent ? ' (client prévenu par email)' : ' (email au client non envoyé)'));
+    }).catch(function (e) { btn.disabled = false; err.textContent = e.message; });
+  };
 }
 
 function resendGiftCode(giftId) {
@@ -10132,11 +10165,12 @@ function renderSalesDetailPage() {
     function (s) {
       var when = new Date(s.created_at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
       var itemsList = s.items.map(function (it) { return it.quantity + ' × ' + it.item_name; }).join(', ');
-      var methodLabel2 = { especes: 'Espèces', cb: 'CB', autre: 'Autre', partage: 'Partagé' }[s.payment_method] || s.payment_method;
+      var methodLabel2 = { especes: 'Espèces', cb: 'CB', autre: 'Autre', partage: 'Partagé', cadeau: 'Carte cadeau' }[s.payment_method] || s.payment_method;
       return '<div class="item"><div class="item-main">' +
         '<div class="item-name">' + esc(s.barber_name || 'Non assigné') + ' — ' + eur(s.total_price_cents) + saleDiscountBadgeHtml(s) + '</div>' +
         '<div class="item-meta">' + esc(itemsList) + '</div>' +
         '<div class="item-meta">' + when + ' · ' + methodLabel2 +
+          (Number(s.gift_cents) > 0 ? ' · ' + eur(s.gift_cents) + ' payés avec une carte cadeau (hors total)' : '') +
           // Monnaie : ce que le client a donné et ce qui a été rendu (noté à la caisse).
           (s.cash_received_cents != null ? ' · reçu ' + eur(s.cash_received_cents) + ', rendu ' + eur(s.cash_received_cents - (s.payment_method === 'partage' ? s.cash_cents : s.total_price_cents)) : '') + '</div>' +
         '</div></div>';
@@ -10251,6 +10285,7 @@ function printZTicket(id) {
       (breakdownHtml || '<div class="zline"><span>Aucun détail</span></div>') +
       '<div class="zline total"><span>Total (' + r.sales_count + ' vente' + (r.sales_count > 1 ? 's' : '') + ')</span><span>' + eur(r.total_cents) + '</span></div>' +
       zDiscountHtml(r) +
+      (zGiftHtml(r) ? '<div class="zsection-label">Cartes cadeaux</div>' + zGiftHtml(r) : '') +
       (byBarberHtml ? '<div class="zsection-label">Détail par coiffeur</div>' + byBarberHtml : '') +
       (byItemHtml ? '<div class="zsection-label">Détail par prestation / produit</div>' + byItemHtml : '') +
       (byVatHtml ? '<div class="zsection-label">Détail TVA</div>' + byVatHtml + '<div class="zline total"><span>Total TVA</span><span>' + eur(totalVatCents) + '</span></div>' : '') +
@@ -10299,7 +10334,7 @@ function loadCaisseTab() {
       : methods.map(function (m) {
           return '<div style="display:flex;justify-content:space-between;font-size:14px;padding:4px 0">' +
             '<span style="color:var(--grey)">' + (methodLabels[m] || m) + '</span><span>' + eur(r.by_method[m]) + '</span></div>';
-        }).join('');
+        }).join('') + zGiftHtml(r, function (a, b) { return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:4px 0"><span style="color:var(--grey)">' + a + '</span><span>' + b + '</span></div>'; });
 
     var barbers = Object.keys(r.by_barber);
     document.getElementById('caisse-by-barber').innerHTML = barbers.length === 0

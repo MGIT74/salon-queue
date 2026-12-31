@@ -27,6 +27,7 @@ async function registerSummary(salonId, fromSql, toSql) {
   let total = 0;
   sales.forEach((s) => {
     total += Number(s.total_price_cents);
+    if (s.payment_method === 'cadeau') return;   // tout payé par carte cadeau : rien d'encaissé
     if (s.payment_method === 'partage' && s.cash_cents != null) {
       const cash = Number(s.cash_cents);
       byMethod.especes = (byMethod.especes || 0) + cash;
@@ -697,13 +698,14 @@ router.get('/salons/:id/client-gifts-loyalty', requireAutomationKey, wrap(async 
   if (!client) return res.status(400).json({ error: 'Paramètre client requis (nom, email ou téléphone)' });
 
   const [gifts] = await pool.query(
-    `SELECT recipient_name, amount_cents, created_at FROM gift_cards
+    `SELECT id, recipient_name, amount_cents, created_at FROM gift_cards
      WHERE salon_id = ? AND used_at IS NULL AND voided_at IS NULL
        AND (recipient_email = ? OR recipient_phone = ? OR recipient_name LIKE ?)
      ORDER BY created_at DESC`,
     [salonId, client, client, '%' + client + '%']
   );
 
+  const giftBal = await require('../lib/giftCards').balances(pool, gifts.map((g) => g.id));
   const clientKeyLower = client.toLowerCase();
   const [[loyalty]] = await pool.query(
     `SELECT client_name, points, rewards_available, activated_at FROM loyalty_accounts
@@ -716,7 +718,8 @@ router.get('/salons/:id/client-gifts-loyalty', requireAutomationKey, wrap(async 
     ok: true,
     pending_gift_cards: gifts.map((g) => ({
       recipient_name: g.recipient_name,
-      amount_euros: g.amount_cents / 100,
+      amount_euros: giftBal[g.id].balance / 100,   // ce qu'il reste sur la carte
+      initial_amount_euros: g.amount_cents / 100,
       created_at: String(g.created_at).slice(0, 10)
     })),
     loyalty: loyalty ? {

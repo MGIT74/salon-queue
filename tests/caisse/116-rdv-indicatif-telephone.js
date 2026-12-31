@@ -11,7 +11,7 @@ for (const pre of ['rdv', 'grp']) {
     rdv.includes(`togglePhoneCC('${pre}')`) && rdv.includes(`id="${pre}-phone-cc-list"`) && rdv.includes(`id="${pre}-phone-country" value="+33"`));
   check(pre + ' : numero envoye avec l\'indicatif choisi', rdv.includes(`composePhone(document.getElementById('${pre}-phone-country').value, document.getElementById('${pre}-phone').value)`));
 }
-check('pre-remplissage (cadeau, client du salon) separe indicatif et numero', /fillPhone\('rdv', activeGift\.recipient_phone\)/.test(rdv) && /fillPhone\('grp', c\.phone\)/.test(rdv));
+check('pre-remplissage (client du salon) separe indicatif et numero', /fillPhone\('grp', c\.phone\)/.test(rdv));
 check('nouvelle reservation : indicatif remis a +33', /fillPhone\('rdv', ''\)/.test(rdv));
 
 const ctx = {}; vm.createContext(ctx);

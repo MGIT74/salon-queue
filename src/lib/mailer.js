@@ -185,63 +185,48 @@ async function sendLoyaltyActivation(salonId, to, info) {
 
 async function sendGiftConfirmation(salonId, to, info) {
   const { tx, from, salon } = await getTransport(salonId, { force: true });
-  const itemsList = info.items.map((it) => `${it.quantity} × ${it.item_name}`).join(', ');
-  // Deux façons d'en profiter : réserver en ligne (compte client ouvert avec CET email -> « Mes cadeaux »,
-  // ou le code saisi pendant la réservation en ligne), ou directement au salon (accueil / borne).
-  const url = info.accountUrl || '';
+  // Carte en crédit : on la dépense en plusieurs fois. En ligne : compte client ouvert avec CET email (la carte y apparaît
+  // toute seule). Au salon : le code, à la caisse ou à la borne. info.left : solde actuel (renvoi du code après usage).
+  const url = info.accountUrl || '', items = (info.items || []).map((it) => `${it.quantity} × ${it.item_name}`).join(', ');
+  const left = info.leftEur && info.leftEur !== info.amountEur ? info.leftEur : '';
+  const online = 'connectez-vous à votre compte client (ou créez-le) avec cette adresse email : votre solde y apparaît dans « Ma carte cadeau ». Choisissez-la au moment de confirmer votre rendez-vous.';
   await tx.sendMail({
     from,
     to,
-    subject: 'Votre cadeau — ' + salon,
+    subject: 'Votre carte cadeau — ' + salon,
     text: `Bonjour ${info.recipientName},\n\n` +
-          `Un cadeau de ${info.amountEur} vous a été offert chez ${salon} !\n\n` +
-          `Contenu : ${itemsList}\n\n` +
-          `Votre code : ${info.code}\n\n` +
-          `Pour en profiter :\n\n` +
-          `- En ligne : connectez-vous à votre compte client (ou créez-le) avec cette adresse email. ` +
-          `Votre cadeau apparaît dans « Mes cadeaux » : touchez « Utiliser ce cadeau » et choisissez votre créneau. ` +
-          `Vous pouvez aussi saisir ce code lors de votre réservation en ligne (« Utiliser un cadeau »).` +
-          (url ? `\n  ${url}` : '') + `\n\n` +
-          `- Au salon : indiquez ce code à l'accueil ou saisissez-le sur la borne (« Utiliser un cadeau »).\n\n` +
-          `Utilisable une seule fois.\n\n${salon}`,
+          `Une carte cadeau de ${info.amountEur} vous a été offerte chez ${salon} !\n` + (left ? `Il vous reste ${left}.\n` : '') + (items ? `Pensée pour : ${items}\n` : '') +
+          `\nVotre code : ${info.code}\n\n` +
+          `Vous pouvez la dépenser en plusieurs fois : le reste est gardé pour la prochaine fois.\n\n` +
+          `- En ligne : ${online}` + (url ? `\n  ${url}` : '') + `\n\n` +
+          `- Au salon : donnez ce code à la caisse, ou saisissez-le sur la borne.\n\n${salon}`,
     html: `<p>Bonjour ${h(info.recipientName)},</p>` +
-          `<p>Un cadeau de <strong>${h(info.amountEur)}</strong> vous a été offert chez ${h(salon)} !</p>` +
-          `<p>Contenu : ${h(itemsList)}</p>` +
+          `<p>Une carte cadeau de <strong>${h(info.amountEur)}</strong> vous a été offerte chez ${h(salon)} !</p>` +
+          (left ? `<p>Il vous reste <strong>${h(left)}</strong>.</p>` : '') + (items ? `<p>Pensée pour : ${h(items)}</p>` : '') +
           `<p style="font-size:20px;font-weight:700;letter-spacing:2px">${h(info.code)}</p>` +
-          `<p><strong>Pour en profiter :</strong></p>` +
-          `<p><strong>En ligne</strong> : connectez-vous à votre compte client (ou créez-le) avec cette adresse email. ` +
-          `Votre cadeau apparaît dans « Mes cadeaux » : touchez « Utiliser ce cadeau » et choisissez votre créneau. ` +
-          `Vous pouvez aussi saisir ce code lors de votre réservation en ligne (« Utiliser un cadeau »).</p>` +
-          (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Réserver en ligne avec mon cadeau</a></p>` : '') +
-          `<p><strong>Au salon</strong> : indiquez ce code à l'accueil, ou saisissez-le sur la borne (« Utiliser un cadeau »).</p>` +
-          `<p style="color:#666">Utilisable une seule fois.</p>` +
+          `<p>Vous pouvez la dépenser en plusieurs fois : le reste est gardé pour la prochaine fois.</p>` +
+          `<p><strong>En ligne</strong> : ${h(online)}</p>` +
+          (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Voir ma carte et réserver</a></p>` : '') +
+          `<p><strong>Au salon</strong> : donnez ce code à la caisse, ou saisissez-le sur la borne.</p>` +
           `<p>${h(salon)}</p>`
   });
 }
 
-/**
- * Envoyé quand un rendez-vous pris avec un cadeau est annulé - l'ancien
- * code est définitivement invalidé (remplacé), ce nouveau code est donc
- * le seul désormais valable pour ce même cadeau.
- */
-async function sendGiftCodeRenewed(salonId, to, info) {
+/** À chaque utilisation (ou correction par le salon) : ce qui a bougé et le nouveau solde. Un usage frauduleux se voit tout de suite. */
+async function sendGiftUsed(salonId, to, info) {
   const { tx, from, salon } = await getTransport(salonId, { force: true });
-  const itemsList = info.items.map((it) => `${it.quantity} × ${it.item_name}`).join(', ');
+  const what = info.adjusted ? `Le salon a corrigé le solde de votre carte cadeau : ${info.adjusted}.` : `${info.used} viennent d'être utilisés sur votre carte cadeau.`;
+  const lines = info.lines || [], url = info.accountUrl || '';
+  const warn = "Ce n'était pas vous ? Prévenez le salon : il peut bloquer la carte tout de suite.";
   await tx.sendMail({
-    from,
-    to,
-    subject: 'Nouveau code pour votre cadeau — ' + salon,
-    text: `Bonjour ${info.recipientName},\n\n` +
-          `Le rendez-vous que vous aviez pris avec votre cadeau de ${info.amountEur} chez ${salon} a été annulé.\n\n` +
-          `Votre ancien code n'est plus valable. Voici votre nouveau code, à utiliser pour reprendre un rendez-vous quand vous le souhaitez :\n\n` +
-          `Contenu : ${itemsList}\n\n` +
-          `Nouveau code : ${info.code}\n\n${salon}`,
-    html: `<p>Bonjour ${h(info.recipientName)},</p>` +
-          `<p>Le rendez-vous que vous aviez pris avec votre cadeau de <strong>${h(info.amountEur)}</strong> chez ${h(salon)} a été annulé.</p>` +
-          `<p>Votre ancien code n'est plus valable. Voici votre nouveau code, à utiliser pour reprendre un rendez-vous quand vous le souhaitez :</p>` +
-          `<p>Contenu : ${h(itemsList)}</p>` +
-          `<p style="font-size:20px;font-weight:700;letter-spacing:2px">${h(info.code)}</p>` +
-          `<p>${h(salon)}</p>`
+    from, to,
+    subject: 'Votre carte cadeau : il reste ' + info.left + ' — ' + salon,
+    text: `Bonjour ${info.recipientName},\n\n${what}\n\n` + lines.map((l) => `- ${l.name} : ${l.price}\n`).join('') + `\nIl vous reste : ${info.left}\n` + (url ? `\nVoir ma carte : ${url}\n` : '') + `\n${warn}\n\n${salon}`,
+    html: `<p>Bonjour ${h(info.recipientName)},</p><p>${h(what)}</p>` +
+          (lines.length ? `<ul>${lines.map((l) => `<li>${h(l.name)} : ${h(l.price)}</li>`).join('')}</ul>` : '') +
+          `<p style="font-size:18px">Il vous reste <strong>${h(info.left)}</strong></p>` +
+          (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Voir ma carte</a></p>` : '') +
+          `<p style="color:#666">${h(warn)}</p><p>${h(salon)}</p>`
   });
 }
 
@@ -563,7 +548,7 @@ async function sendCustomClientEmail(salonId, to, clientName, subject, message) 
 }
 
 module.exports = {
-  sendTurnSoon, sendTest, sendGiftConfirmation, sendGiftCodeRenewed, sendLoyaltyActivation, sendAppointmentConfirmation, sendGroupAppointmentConfirmation,
+  sendTurnSoon, sendTest, sendGiftConfirmation, sendGiftUsed, sendLoyaltyActivation, sendAppointmentConfirmation, sendGroupAppointmentConfirmation,
   sendAppointmentReminder, sendAppointmentCancelledByAdmin, sendAppointmentRescheduled, sendAppointmentServicesChanged, sendBookingCode,
   sendClientVerificationEmail, sendClientPasswordReset, sendClientSecurityNotice, sendAdminEmailVerification, sendSalonClosureNotice, sendCustomClientEmail, invalidateTransport, emailsPaused, forceSend
 };

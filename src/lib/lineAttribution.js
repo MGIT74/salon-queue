@@ -30,7 +30,7 @@ async function serviceLineTransfers(db, salonId, range) {
   const [rows] = await db.query(
     `SELECT q.barber_id AS from_barber_id, fb.name AS from_name, si.barber_id AS to_barber_id, tb.name AS to_name,
             COALESCE(SUM(CASE WHEN si.item_type = 'service' THEN si.quantity ELSE 0 END), 0) AS services_count,
-            COALESCE(SUM(si.unit_price_cents * si.quantity), 0) AS cents
+            COALESCE(SUM(si.unit_price_cents * si.quantity + si.gift_cents), 0) AS cents
      FROM sale_items si
      JOIN sales s ON s.id = si.sale_id
      JOIN queue q ON q.id = COALESCE(si.queue_id, s.queue_id) AND q.status = 'done'

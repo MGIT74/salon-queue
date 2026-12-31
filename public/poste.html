@@ -98,7 +98,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=71">
+<link rel="stylesheet" href="/app.css?v=72">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 480px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -907,7 +907,7 @@
   </button>
 </div>
 
-<script src="/app.js?v=86"></script>
+<script src="/app.js?v=87"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script src="/staff-group.js?v=7"></script>
@@ -1241,9 +1241,7 @@ function renderActive(force) {
       chipsHtml(cur) +
       '<div class="big-timer' + (t.over ? ' over' : '') + '" id="active-timer-value">' + t.text + '</div>' +
       '<div class="timer-sub' + (t.over ? ' over' : '') + '" id="active-timer-sub">' + t.label + ' · prévu ' + formatMinutes(cur.total_duration_min) + ' · ' + eur(cur.total_price_cents) + '</div>' +
-      (cur.gift_card
-        ? '<div class="hint" style="color:var(--green);margin:8px 0">🎁 Cadeau — supplément non modifiable, terminez la coupe telle quelle.</div>'
-        : '<button class="btn btn-soft" onclick="toggleExtrasPicker()">Ajouter un supplément</button>' +
+      ('<button class="btn btn-soft" onclick="toggleExtrasPicker()">Ajouter un supplément</button>' +
           '<div id="extras-picker" style="display:' + (extrasPickerOpen ? 'block' : 'none') + '">' + extrasOptions +
             '<button class="btn btn-primary" onclick="saveExtras(\'' + cur.id + '\')">Valider</button>' +
           '</div>') +
@@ -1427,36 +1425,12 @@ function takenSeenOk(id) {
   takenNoticesRefresh();
 }
 
-/**
- * Petit badge visible directement sur la carte repliée — ne mentionne
- * "produit offert" que si le cadeau contient réellement un produit à
- * remettre en plus de la coupe.
- */
+/** Carte cadeau du client : réservée pour ce passage (explicit), ou simple information (il en a une). */
 function giftBadgeHtml(gift) {
-  var productNames = gift.items
-    .filter(function (it) { return it.item_type === 'product'; })
-    .map(function (it) { return it.quantity + ' × ' + it.item_name; })
-    .join(', ');
-  var label = gift.explicit
-    ? (productNames ? '🎁 Cadeau — à remettre : ' + esc(productNames) : '🎁 Cadeau')
-    : 'ℹ️ Rappel : cadeau non réclamé en attente' + (productNames ? ' (' + esc(productNames) + ')' : '') + ' — sans rapport avec cette venue';
-  return '<div class="meta" style="color:' + (gift.explicit ? 'var(--green)' : 'var(--grey)') + '">' + label + '</div>';
+  return '<div class="meta" style="color:' + (gift.explicit ? 'var(--green)' : 'var(--grey)') + '">🎁 ' + (gift.explicit ? 'Paie avec sa carte cadeau' : 'A une carte cadeau (' + eur(gift.available_cents) + ')') + '</div>';
 }
-
-/**
- * Détail d'un cadeau lié à ce client — notamment les articles qui ne
- * font PAS partie de la coupe (produits, suppléments non choisis au
- * check-in), pour que le coiffeur sache quoi remettre en plus.
- */
 function giftDetailHtml(gift) {
-  var itemsList = gift.items.map(function (it) { return it.quantity + ' × ' + esc(it.item_name); }).join(', ');
-  var title = gift.explicit
-    ? '🎁 Cadeau (' + eur(gift.amount_cents) + ')'
-    : 'ℹ️ Cadeau non réclamé (sans rapport avec cette venue) — ' + eur(gift.amount_cents);
-  return '<div class="detail-row" style="flex-direction:column;align-items:flex-start;gap:4px">' +
-    '<span class="detail-label" style="color:' + (gift.explicit ? 'var(--green)' : 'var(--grey)') + '">' + title + '</span>' +
-    '<span class="detail-value" style="font-weight:400">' + itemsList + '</span>' +
-    '</div>';
+  return '<div class="detail-row"><span class="detail-label">🎁 Carte cadeau</span><span class="detail-value">' + eur(gift.available_cents) + (gift.explicit ? ' · pour ce passage' : '') + '</span></div>';
 }
 
 // Toucher un client de la liste « À suivre » : le tiroir de droite avec toutes ses infos (comme dans l'agenda).
@@ -1532,11 +1506,7 @@ function finishMine(id) {
   var cur = queue.find(function (q) { return q.id === id; });
   barberApi('/api/queue/' + id + '/finish', { method: 'POST', body: {} })
     .then(function () {
-      if (cur && cur.gift_card) {
-        toast('Coupe terminée — ' + cur.client_name + ' a un cadeau à récupérer, direction la caisse');
-      } else {
-        toast('Coupe terminée — envoyez le client à la caisse');
-      }
+      toast('Coupe terminée — ' + (cur && cur.gift_card && cur.gift_card.explicit ? cur.client_name + ' paie avec sa carte cadeau, direction la caisse' : 'envoyez le client à la caisse'));
       return refresh();
     })
     .catch(function (e) { toast(e.message, true); });
@@ -3413,7 +3383,7 @@ function adRenderMarketing(r) {
   (r.gifts || []).forEach(function (g) {
     var itemsList = (g.items || []).map(function (it) { return it.quantity + ' × ' + it.item_name; }).join(', ');
     parts.push('<div class="detail-row" style="flex-direction:column;align-items:flex-start;gap:2px">' +
-      '<span class="detail-label" style="color:' + (g.used_at ? 'var(--grey)' : 'var(--green)') + '">' + (g.used_at ? '🎁 Cadeau utilisé' : '🎁 Cadeau disponible') + ' (' + eur(g.amount_cents) + ')</span>' +
+      '<span class="detail-label" style="color:' + (g.used_at ? 'var(--grey)' : 'var(--green)') + '">' + (g.blocked ? '🎁 Carte cadeau bloquée' : g.balance_cents <= 0 ? '🎁 Carte cadeau terminée' : '🎁 Carte cadeau : reste ' + eur(g.balance_cents)) + ' (sur ' + eur(g.amount_cents) + ')</span>' +
       '<span class="detail-value" style="font-weight:400">' + esc(itemsList) + '</span></div>');
   });
   document.getElementById('ad-marketing-content').innerHTML = parts.join('');

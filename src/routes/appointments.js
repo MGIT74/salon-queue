@@ -15,64 +15,17 @@ const requireAdmin = require('../middleware/auth');
 const requireAdminOrBarber = require('../middleware/barberAuth');
 const { logActivity } = require('../lib/activityLog');
 const { clientKey, recompute } = require('../lib/queueMath');
-const { sendAppointmentConfirmation, sendGroupAppointmentConfirmation, sendAppointmentCancelledByAdmin, sendAppointmentRescheduled, sendAppointmentServicesChanged, sendBookingCode, sendGiftCodeRenewed } = require('../lib/mailer');
+const { sendAppointmentConfirmation, sendGroupAppointmentConfirmation, sendAppointmentCancelledByAdmin, sendAppointmentRescheduled, sendAppointmentServicesChanged, sendBookingCode } = require('../lib/mailer');
 const { wrap } = require('../lib/wrap');
 const groupBooking = require('../lib/groupBooking');
 const { loadCatalog, offerFor, resolveOffer, keepOf } = require('../lib/barberOffer');
+const GC = require('../lib/giftCards');
 const { serviceLabel, serviceNameSql } = require('../lib/extrasOnly');
 const { saleForPassage } = require('../lib/salePassage');
 const { discountsByQueueId } = require('../lib/saleDiscounts');
 const { contactError, isValidEmail, isValidPhone } = require('../lib/contact');
 
 const router = express.Router();
-
-// Même alphabet que generateGiftCode() dans sales.js (sans caractères
-// ambigus à l'oral/à l'écrit) - dupliqué ici plutôt que partagé pour
-// éviter un couplage entre ces deux fichiers pour 8 lignes de code.
-const GIFT_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function generateGiftCode() {
-  let code = '';
-  for (let i = 0; i < 8; i++) code += GIFT_CODE_CHARS[crypto.randomInt(GIFT_CODE_CHARS.length)];
-  return code;
-}
-
-const SLOT_STEP_MIN = 15;
-
-/**
- * Libère un cadeau qui bloquait un rendez-vous désormais annulé, avec
- * un NOUVEAU code (l'ancien, déjà transmis par email et potentiellement
- * partagé, ne doit plus jamais pouvoir resservir). Ne fait rien si le
- * cadeau a entre-temps été réellement consommé en salon (used_at) - ce
- * cas ne devrait normalement pas se produire pour un RDV qu'on annule,
- * mais mieux vaut ne rien casser si jamais.
- */
-async function releaseGiftAfterCancellation(salonId, giftCardId, appointmentId) {
-  if (!appointmentId) return;
-  const [[gift]] = await pool.query(
-    'SELECT recipient_name, recipient_email, amount_cents, items_json, used_at, voided_at FROM gift_cards WHERE id = ? AND salon_id = ? AND pending_appointment_id = ?',
-    [giftCardId, salonId, appointmentId]
-  );
-  if (!gift || gift.used_at || gift.voided_at) return;
-
-  const newCode = generateGiftCode();
-  const [released] = await pool.query(
-    'UPDATE gift_cards SET code = ?, pending_appointment_id = NULL WHERE id = ? AND salon_id = ? AND pending_appointment_id = ? AND used_at IS NULL AND voided_at IS NULL',
-    [newCode, giftCardId, salonId, appointmentId]
-  );
-  if (released.affectedRows !== 1) return;
-  let items = [];
-  try { items = JSON.parse(gift.items_json || '[]'); } catch (e) { items = []; }
-  try {
-    await sendGiftCodeRenewed(salonId, gift.recipient_email, {
-      recipientName: gift.recipient_name,
-      amountEur: (gift.amount_cents / 100).toFixed(2) + ' €',
-      items,
-      code: newCode
-    });
-  } catch (err) {
-    console.error('[rdv] envoi du nouveau code cadeau échoué:', err.message);
-  }
-}
 
 /**
  * Heure "de salon" fiable, indépendante du fuseau horaire configuré sur
@@ -832,30 +785,35 @@ async function bookSingle(req, res) {
   const cancelToken = crypto.randomBytes(24).toString('hex');
   const scheduledAt = date + ' ' + time + ':00';
 
-  // Un cadeau ne peut servir qu'a UN SEUL rendez-vous en attente a la
-  // fois - la mise a jour conditionnelle (WHERE ... IS NULL) est
-  // atomique, elle protege contre deux reservations lancees en meme
-  // temps avec le meme code (l'une des deux perd la course et se voit
-  // refusee proprement, plutot que les deux reussissent).
+  // Payer avec sa carte cadeau : seulement le bénéficiaire (compte connecté, ou email prouvé par code), jamais avec le seul code.
+  // Le prix du RDV est mis de côté sur la carte (au plus ce qu'il reste) ; la carte est verrouillée le temps de l'inscription.
+  let giftHold = null, giftOffer = null;
+  if (gift_id) {
+    const owner = await provenEmail(req, email);
+    if (!owner) return res.status(403).json({ error: 'Pour payer avec une carte cadeau, connectez-vous à votre compte client.' });
+    const [[mine]] = await pool.query('SELECT id FROM gift_cards WHERE id = ? AND salon_id = ? AND LOWER(TRIM(recipient_email)) = ?', [gift_id, req.salon.id, owner]);
+    if (!mine) return res.status(403).json({ error: 'Cette carte cadeau n\'est pas liée à votre compte.' });
+    giftOffer = await offerFor(finalBarberId, cat);
+  }
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
   if (gift_id) {
-    const [giftLock] = await conn.query(
-      `UPDATE gift_cards SET pending_appointment_id = ?
-       WHERE id = ? AND salon_id = ? AND used_at IS NULL AND voided_at IS NULL AND pending_appointment_id IS NULL`,
-      [id, gift_id, req.salon.id]
-    );
-    if (giftLock.affectedRows === 0) {
+    const card = await GC.lockCard(conn, req.salon.id, { id: gift_id });
+    const b = card && !card.voided_at ? await GC.balanceOf(pool, gift_id) : null;
+    if (!b || b.available <= 0) {
       await conn.rollback();
-      return res.status(409).json({ error: 'Ce cadeau n\'est plus disponible (déjà utilisé ou réservé pour un autre rendez-vous).' });
+      return res.status(409).json({ error: card && card.voided_at ? 'Cette carte cadeau est bloquée : contactez le salon.' : 'Il ne reste plus de crédit disponible sur votre carte cadeau.' });
     }
+    const [prods] = productSelections.length ? await conn.query('SELECT id, price_cents FROM products WHERE id IN (?)', [productSelections.map((p) => p.id)]) : [[]];
+    const price = giftOffer.priceCents + productSelections.reduce((a, p) => a + p.quantity * Number((prods.find((x) => x.id === p.id) || {}).price_cents || 0), 0);
+    giftHold = Math.min(b.available, price);
   }
 
   await conn.query(
-    `INSERT INTO appointments (id, salon_id, barber_id, client_name, email, phone, service_id, scheduled_at, status, cancel_token, client_note, gift_card_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?)`,
-    [id, req.salon.id, finalBarberId, client_name, email, phone || null, service.id, scheduledAt, cancelToken, clientNote, gift_id || null]
+    `INSERT INTO appointments (id, salon_id, barber_id, client_name, email, phone, service_id, scheduled_at, status, cancel_token, client_note, gift_card_id, gift_hold_cents)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?)`,
+    [id, req.salon.id, finalBarberId, client_name, email, phone || null, service.id, scheduledAt, cancelToken, clientNote, giftHold ? gift_id : null, giftHold]
   );
   if (extraIds.length) {
     await conn.query(
@@ -903,7 +861,7 @@ async function bookSingle(req, res) {
       serviceName: serviceLabel(service.name, extraNames, service.extras_only),
       barberName: barber ? barber.name : null,
       cancelUrl,
-      giftNote: gift_id ? 'Ce rendez-vous est réglé avec votre carte cadeau - présentez-vous en salon, rien à payer sur place.' : null
+      giftNote: giftHold ? GC.euros(giftHold) + ' sont mis de côté sur votre carte cadeau pour ce rendez-vous. Si vous l\'annulez, ils y reviennent.' : null
     });
   } catch (err) {
     console.error('[rdv] envoi email de confirmation échoué:', err.message);
@@ -913,11 +871,20 @@ async function bookSingle(req, res) {
   // dans la file (verrouillé jusqu'à l'heure prévue côté interface).
   const today = nowInParis(rdvSettings.timezone).dateStr;
   if (date === today) {
-    await promoteAppointment({ id, salon_id: req.salon.id, barber_id: finalBarberId, client_name, email, phone, service_id: service.id, scheduled_at: scheduledAt }, extraIds, productSelections);
+    await promoteAppointment({ id, salon_id: req.salon.id, barber_id: finalBarberId, client_name, email, phone, service_id: service.id, scheduled_at: scheduledAt, gift_card_id: giftHold ? gift_id : null }, extraIds, productSelections);
   }
 
   // Le coiffeur retenu (utile surtout en « Premier disponible ») : affiche au client apres confirmation.
-  res.json({ ok: true, id, barber_id: finalBarberId, barber_name: barber ? barber.name : null });
+  res.json({ ok: true, id, barber_id: finalBarberId, barber_name: barber ? barber.name : null, gift_hold_cents: giftHold });
+}
+
+/** Email dont la personne a prouvé qu'il est à elle : compte client connecté (confirmé, de CE salon) ou code reçu par email. Sinon null. */
+async function provenEmail(req, bookingEmail) {
+  if (req.emailVerifiedByCode) return String(bookingEmail || '').trim().toLowerCase();
+  const token = req.headers && req.headers['x-client-token'];
+  if (!token) return null;
+  const [[c]] = await pool.query('SELECT c.email FROM client_sessions cs JOIN clients c ON c.id = cs.client_id WHERE cs.token = ? AND cs.expires_at > NOW() AND c.salon_id = ? AND c.email_verified = 1', [token, req.salon.id]);
+  return c ? String(c.email).trim().toLowerCase() : null;
 }
 
 /* ---------- RDV en ligne sans compte : vérification de l'email par code à 6 chiffres ----------
@@ -1251,7 +1218,6 @@ router.post('/cancel-group', resolveCancellationSalon, wrap(withBookingLock(asyn
     if (m.promoted_queue_id) {
       await pool.query("UPDATE queue SET status = 'cancelled' WHERE id = ? AND status IN ('waiting','in_progress')", [m.promoted_queue_id]);
     }
-    if (m.gift_card_id) await releaseGiftAfterCancellation(m.salon_id, m.gift_card_id, m.id);
     cancelled++;
   }
   if (!cancelled) return res.status(403).json({ error: "Trop tard pour annuler ces rendez-vous en ligne, contactez directement le salon." });
@@ -1734,7 +1700,6 @@ router.post('/cancel', resolveCancellationSalon, wrap(withBookingLock(async (req
       [appt.promoted_queue_id]
     );
   }
-  if (appt.gift_card_id) await releaseGiftAfterCancellation(appt.salon_id, appt.gift_card_id, appt.id);
 
   res.json({ ok: true });
 })));
@@ -1771,7 +1736,6 @@ router.post('/:id/admin-cancel', requireAdminOrBarber, wrap(withBookingLock(asyn
       [appt.promoted_queue_id]
     );
   }
-  if (appt.gift_card_id) await releaseGiftAfterCancellation(appt.salon_id, appt.gift_card_id, appt.id);
 
   if (appt.email) {
     try {
@@ -2400,7 +2364,6 @@ router.delete('/:id', requireAdmin, wrap(withBookingLock(async (req, res) => {
   // Sans ça, un cadeau resterait verrouillé indéfiniment (plus aucun
   // rendez-vous pour le libérer un jour) puisque la ligne qui le
   // bloquait vient de disparaître.
-  if (appt.gift_card_id) await releaseGiftAfterCancellation(req.salon.id, appt.gift_card_id, appt.id);
   res.json({ ok: true });
 })));
 

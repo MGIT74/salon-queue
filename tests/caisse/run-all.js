@@ -233,6 +233,7 @@ const suite = [
   ['213-modifier-rdv-supplement-retire.js', false, ['exit']],
   ['214-cartes-fines-equipe.js', false, ['exit']],
   ['215-rendu-monnaie.js', false, ['exit']],
+  ['216-carte-cadeau-credit.js', false, ['exit']],
   ['204-supplement-nom-long-paye-avance.js', false, ['exit']],
 ];
 

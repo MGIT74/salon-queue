@@ -36,7 +36,7 @@ const pending = async () => (await api('GET', '/api/queue/pending-payment')).bod
 
   console.log('\n[B] Refus');
   r = await sale('q3', [svc]);
-  check('client venu avec un cadeau : pas de paiement d\'avance (409)', r.status === 409 && /cadeau/.test(r.body.error), r.body);
+  check('client qui a une carte cadeau : il peut aussi payer d\'avance autrement', r.status === 200, r.body);
   sql("UPDATE queue SET status='cancelled' WHERE id='q2'");
   r = await sale('q2', [svc]);
   check('client annule : refuse (409)', r.status === 409, r.body);

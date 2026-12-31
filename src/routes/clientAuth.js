@@ -15,6 +15,7 @@ const { nowParisDatetimeString } = require('./appointments');
 const { wrap } = require('../lib/wrap');
 
 const { guardPasswordAttempt, failPasswordAttempt, clearPasswordAttempt } = require('../middleware/rateLimiter');
+const GC = require('../lib/giftCards');
 const router = express.Router();
 
 // Version des CGU / de la politique de confidentialité acceptées à l'inscription (enregistrée avec la date).
@@ -373,12 +374,14 @@ router.get('/me', requireClient, wrap(async (req, res) => {
   // Cartes cadeaux reçues par ce client sur ce salon (même clé de
   // rapprochement que RDV/passages ci-dessus : email, en priorité).
   const [giftCards] = await pool.query(
-    `SELECT id, code, amount_cents, items_json, used_at, pending_appointment_id, created_at
+    `SELECT id, code, amount_cents, items_json, used_at, voided_at, created_at
      FROM gift_cards
      WHERE salon_id = ? AND LOWER(TRIM(recipient_email)) = ?
      ORDER BY created_at DESC LIMIT 20`,
     [c.salon_id, key]
   );
+
+  const giftBal = await GC.balances(pool, giftCards.map((g) => g.id)), giftMoves = await GC.history(pool, giftCards.map((g) => g.id));
 
   const [relativeRows] = await pool.query('SELECT id, name FROM client_relatives WHERE client_id = ? ORDER BY created_at ASC', [c.id]);
 
@@ -403,7 +406,9 @@ router.get('/me', requireClient, wrap(async (req, res) => {
         // chaque article, qui n'a pas à être visible du bénéficiaire
         // (seul le montant total du cadeau est pertinent pour lui).
         items: items.map((it) => ({ name: it.item_name, quantity: it.quantity, type: it.item_type })),
-        used: Boolean(g.used_at), pending: Boolean(g.pending_appointment_id), created_at: g.created_at
+        used: giftBal[g.id].balance <= 0, blocked: Boolean(g.voided_at), created_at: g.created_at,
+        balance_cents: giftBal[g.id].balance, held_cents: giftBal[g.id].held, available_cents: g.voided_at ? 0 : giftBal[g.id].available,
+        moves: (giftMoves[g.id] || []).map((m) => ({ kind: m.kind, amount_cents: m.amount_cents, label: m.label, at: m.at }))
       };
     })
   });

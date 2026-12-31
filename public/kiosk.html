@@ -18,7 +18,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>File d'attente</title>
-<link rel="stylesheet" href="/app.css?v=71">
+<link rel="stylesheet" href="/app.css?v=72">
 <script>
   // Adresse SANS ?salon=... : on masque la page le temps de savoir si la plateforme heberge plusieurs salons
   // (voir requireSalonInUrl dans app.js) - pour ne jamais montrer, meme une fraction de seconde, un ecran sans salon.
@@ -411,7 +411,7 @@
       <h1 class="ftitle">Utiliser un cadeau</h1>
       <p class="hero-sub" style="margin:-8px 0 22px">Saisissez le code reçu par email.</p>
       <div class="fld"><label for="gift-code-input">Code</label>
-        <input id="gift-code-input" type="text" placeholder="ABCD1234" style="text-transform:uppercase;letter-spacing:2px;font-size:20px;text-align:center" maxlength="8"></div>
+        <input id="gift-code-input" type="text" placeholder="ABCD1234" style="text-transform:uppercase;letter-spacing:2px;font-size:20px;text-align:center" maxlength="9"></div>
       <div class="login-error" id="gift-code-error" style="color:var(--red);font-size:14px;min-height:20px;margin-bottom:14px"></div>
       <button class="go" onclick="lookupGiftCode()">Valider le code</button>
     </section>
@@ -557,7 +557,7 @@
   </main>
 </div>
 
-<script src="/app.js?v=86"></script>
+<script src="/app.js?v=87"></script>
 <script src="/group-booking.js?v=29"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script>requireSalonInUrl("Pour utiliser cette borne, ouvrez le lien de votre salon.");</script>
@@ -567,7 +567,7 @@ mountThemeButton();
 var products = [], selProducts = [];
 var services = [], extras = [], barbers = [], queue = [], salonName = '', salonLogoUrl = '', giftTileImage = '';
 var selBarber = null, selExtras = [], selService = null;
-var activeGift = null; // { id, recipient_name, recipient_email, recipient_phone, items } si en mode "utiliser un cadeau"
+var activeGift = null; // { code, first_name, available_cents } : carte cadeau dont le code vient d'être vérifié à la borne
 
 // Offre du coiffeur choisi (prestations retirées / tarif et durée propres à ce coiffeur), sinon le catalogue du salon.
 var kSvc = [], kExt = [];
@@ -1009,17 +1009,10 @@ function lookupGiftCode() {
   if (!code) { errEl.textContent = 'Entrez le code reçu par email'; return; }
 
   api('/api/sales/gift-cards/lookup?code=' + encodeURIComponent(code)).then(function (r) {
-    var g = r.gift;
-    var serviceItem = g.items.find(function (it) { return it.item_type === 'service'; });
-    if (!serviceItem) {
-      errEl.textContent = "Ce cadeau ne comprend pas de prestation — présentez-vous à l'accueil pour le récupérer.";
-      return;
-    }
-    activeGift = g;
-
-    // Le client choisit librement son coiffeur : il n'est plus bloqué sur celui qui a encaissé le cadeau.
-
-    document.getElementById('eyebrow-home').textContent = 'Cadeau de ' + g.recipient_name + ' — choisissez le coiffeur';
+    // Carte en crédit : le client choisit librement coiffeur et prestations ; la carte est rattachée à son passage (payée en caisse).
+    activeGift = { code: code, first_name: r.gift.first_name, available_cents: r.gift.available_cents };
+    if (!document.getElementById('f-name').value.trim()) document.getElementById('f-name').value = r.gift.first_name || '';
+    document.getElementById('eyebrow-home').textContent = 'Bonjour ' + (r.gift.first_name || '') + ', il vous reste ' + eur(r.gift.available_cents) + ' : choisissez votre coiffeur';
     show('p-home');
   }).catch(function (err) {
     errEl.textContent = err.message;
@@ -1030,11 +1023,6 @@ function pickBarberAndGo(id) {
   selBarber = id;
   var b = barbers.find(function (x) { return x.id === id; });
 
-  if (activeGift) {
-    submitGiftCheckin(b);
-    return;
-  }
-
   var withWho = b ? 'Avec <b>' + esc(b.name) + '</b>' : (id === '' ? 'Avec le <b>premier coiffeur disponible</b>' : '');
   document.getElementById('chosen-barber-note').innerHTML = withWho;
   renderFormOptions();
@@ -1043,49 +1031,6 @@ function pickBarberAndGo(id) {
   // Seul : d'abord le prenom et l'email (clavier de la tablette), la prestation vient ensuite.
   show('p-infos');
   kbFocus(document.getElementById('f-name').value.trim() ? 'f-mail' : 'f-name');
-}
-
-function submitGiftCheckin(b) {
-  var serviceItem = activeGift.items.find(function (it) { return it.item_type === 'service'; });
-  var extraItems = activeGift.items.filter(function (it) { return it.item_type === 'extra'; });
-
-  if (!serviceItem || !serviceItem.item_id) {
-    activeGift = null;
-    document.getElementById('eyebrow-home').textContent = 'Choisissez votre coiffeur';
-    showAlert(
-      "Ce cadeau a été créé avant une mise à jour du système et ne peut pas être utilisé automatiquement ici. " +
-      "Merci de vous présenter à l'accueil, ils pourront vous enregistrer manuellement.",
-      { title: 'Cadeau non compatible' }
-    );
-    return;
-  }
-
-  api('/api/queue/checkin', {
-    method: 'POST',
-    body: {
-      client_name: activeGift.recipient_name,
-      email: activeGift.recipient_email || null,
-      phone: activeGift.recipient_phone || null,
-      service_id: serviceItem.item_id,
-      barber_id: selBarber || null,
-      extras: extraItems.map(function (it) { return it.item_id; }).filter(Boolean)
-    }
-  }).then(function (r) {
-    var e = r.entry;
-    document.getElementById('t-name').textContent = e.client_name;
-    document.getElementById('t-service').textContent =
-      svcLabel(e.service.name, e.extras) +
-      ' · ' + (b ? b.name : 'Premier disponible');
-    document.getElementById('t-num').textContent = e.position;
-    document.getElementById('t-wait').textContent = formatMinutes(e.estimated_wait_min);
-    document.getElementById('t-note').innerHTML = '🎁 Cadeau enregistré — présentez ce ticket à votre coiffeur.';
-    activeGift = null;
-    document.getElementById('eyebrow-home').textContent = 'Choisissez votre coiffeur';
-    show('p-ticket');
-    refresh();
-  }).catch(function (err) {
-    showAlert(err.message, { title: 'Erreur' });
-  });
 }
 
 /* ---------- Suppléments ---------- */
@@ -1154,10 +1099,12 @@ function submitForm(btn) {
       service_id: selService,
       barber_id: selBarber || null,
       extras: selExtras,
-      products: selProducts.map(function (id) { return { id: id, quantity: 1 }; })
+      products: selProducts.map(function (id) { return { id: id, quantity: 1 }; }),
+      gift_code: activeGift ? activeGift.code : undefined
     }
   }).then(function (r) {
-    var e = r.entry;
+    var e = r.entry, withCard = activeGift;
+    activeGift = null;
     document.getElementById('t-name').textContent = e.client_name;
     var b = e.barber_id ? barbers.find(function (x) { return x.id === e.barber_id; }) : null;
     document.getElementById('t-service').textContent =
@@ -1166,9 +1113,9 @@ function submitForm(btn) {
       (selProducts.length ? ' · Produit' + (selProducts.length > 1 ? 's' : '') + ' : ' + selProducts.map(function (id) { var x = prodById(id); return x ? x.name : ''; }).filter(Boolean).join(', ') : '');
     document.getElementById('t-num').textContent = e.position;
     document.getElementById('t-wait').textContent = formatMinutes(e.estimated_wait_min);
-    document.getElementById('t-note').innerHTML = mail
+    document.getElementById('t-note').innerHTML = (withCard ? '🎁 Carte cadeau enregistrée : vous paierez avec à la caisse.<br>' : '') + (mail
       ? 'On vous écrit à <b>' + esc(mail) + '</b> avant votre tour. Vous pouvez sortir, votre place est gardée.'
-      : 'Sans email, pensez à surveiller l\'écran de la salle d\'attente.';
+      : 'Sans email, pensez à surveiller l\'écran de la salle d\'attente.');
     show('p-ticket');
     refresh();
   }).catch(function (err) {

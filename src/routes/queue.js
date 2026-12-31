@@ -16,55 +16,39 @@ const { PASSAGE_OF_LINE, saleForPassage, passageCountOfSale } = require('../lib/
 const { contactError, isValidEmail, isValidPhone } = require('../lib/contact');
 const clientAccount = require('../lib/clientAccount');
 const { discountsByQueueId } = require('../lib/saleDiscounts');
+const GC = require('../lib/giftCards');
 const { isBlocked, recordFailure, recordSuccess, signupRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
 
 /**
- * Rapproche chaque ligne de file avec un cadeau non utilisé pour ce
- * client (même clé que les notes), quel que soit son statut — utile
- * dès la file d'attente (le coiffeur sait avant même de commencer),
- * pas seulement à l'encaissement.
+ * Carte cadeau de chaque client de la file (écrans du salon seulement, jamais publique) :
+ * - explicit : RDV réservé avec la carte, ou code déjà saisi à la borne -> la caisse la propose sans redemander le code ;
+ * - sinon simple information (même email / téléphone) : « il a une carte », le code reste demandé à la caisse.
+ * available_cents : utilisable pour CE passage (ce que son RDV a mis de côté compris).
  */
 async function attachGiftInfo(rows, salonId) {
-  // Trié du plus ancien au plus récent : si un même client a
-  // malencontreusement plusieurs cadeaux non utilisés (tests répétés,
-  // ou vrais cadeaux multiples), c'est le PLUS ANCIEN qui doit sortir
-  // en premier — sans ce tri, l'ordre de retour SQL n'est pas garanti
-  // et pouvait faire ressortir n'importe lequel au hasard.
   const [gifts] = await pool.query(
-    'SELECT * FROM gift_cards WHERE salon_id = ? AND used_at IS NULL AND voided_at IS NULL ORDER BY created_at ASC', [salonId]
-  );
+    'SELECT id, recipient_name, recipient_email, recipient_phone, amount_cents FROM gift_cards WHERE salon_id = ? AND used_at IS NULL AND voided_at IS NULL ORDER BY created_at ASC', [salonId]);
   if (!gifts.length) return rows;
-  const giftById = {};
-  const giftByKey = {};
+  const byId = {}, byKey = {};
   gifts.forEach((g) => {
-    giftById[g.id] = g;
+    byId[g.id] = g;
     const key = clientKey({ email: g.recipient_email, phone: g.recipient_phone, client_name: g.recipient_name });
-    // Ne jamais écraser un cadeau déjà trouvé pour cette clé : le
-    // premier de la boucle (donc le plus ancien, grâce au tri) reste.
-    if (key && !giftByKey[key]) giftByKey[key] = g;
+    if (key && !byKey[key]) byKey[key] = g;   // plusieurs cartes : la plus ancienne d'abord
   });
-  const toGiftPayload = (gift, explicit) => {
-    let items = [];
-    try { items = JSON.parse(gift.items_json || '[]'); } catch (e) { items = []; }
-    return { id: gift.id, amount_cents: gift.amount_cents, items, explicit: explicit };
-  };
-  return rows.map((r) => {
-    // Lien EXPLICITE (le client a lui-même indiqué vouloir utiliser CE
-    // cadeau en le réservant avec son code) - prioritaire : cette venue
-    // EST la venue prévue pour le récupérer.
-    if (r.gift_card_id && giftById[r.gift_card_id]) {
-      return Object.assign({}, r, { gift_card: toGiftPayload(giftById[r.gift_card_id], true) });
-    }
-    // Sinon, simple rapprochement par identité : ce client a AUSSI un
-    // cadeau non réclamé qui traîne, mais rien n'indique qu'il vient
-    // pour ça aujourd'hui - à traiter comme un rappel informatif, pas
-    // comme l'objet de cette visite.
-    const key = clientKey(r);
-    const gift = key ? giftByKey[key] : null;
-    if (!gift) return r;
-    return Object.assign({}, r, { gift_card: toGiftPayload(gift, false) });
+  const mine = rows.map((r) => (r.gift_card_id && byId[r.gift_card_id]) || byKey[clientKey(r)] || null);
+  const ids = mine.filter(Boolean).map((g) => g.id);
+  if (!ids.length) return rows;
+  const bal = await GC.balances(pool, ids);
+  const linked = rows.filter((r, i) => mine[i] && r.gift_card_id === mine[i].id).map((r) => r.id);
+  const [holds] = linked.length ? await pool.query('SELECT promoted_queue_id AS qid, gift_hold_cents AS n FROM appointments WHERE promoted_queue_id IN (?) AND gift_hold_cents > 0', [linked]) : [[]];
+  return rows.map((r, i) => {
+    const g = mine[i];
+    if (!g) return r;
+    const explicit = r.gift_card_id === g.id, b = bal[g.id];
+    const hold = explicit && !r.paid_at ? Number((holds.find((x) => x.qid === r.id) || {}).n || 0) : 0;
+    return Object.assign({}, r, { gift_card: { id: g.id, amount_cents: g.amount_cents, available_cents: Math.min(b.balance, b.available + hold), hold_cents: hold, items: [], explicit } });
   });
 }
 
@@ -112,7 +96,7 @@ router.get('/', wrap(async (req, res) => {
   }
   if (!isAdmin) {
     rows = rows.map((r) => {
-      const { email, phone, note, gift_card, ...rest } = r;
+      const { email, phone, note, gift_card, gift_card_id, ...rest } = r;
       return rest;
     });
   }
@@ -137,7 +121,7 @@ async function withPrepaidBalance(rows) {
   const prepaid = rows.filter((r) => r.prepaid_at);
   if (!prepaid.length) return rows;
   const [paidLines] = await pool.query(
-    `SELECT ${PASSAGE_OF_LINE} AS queue_id, si.item_type, si.item_id, si.unit_price_cents, si.quantity FROM sales s
+    `SELECT ${PASSAGE_OF_LINE} AS queue_id, si.item_type, si.item_id, si.unit_price_cents, si.quantity, si.gift_cents FROM sales s
      JOIN sale_items si ON si.sale_id = s.id
      WHERE ${PASSAGE_OF_LINE} IN (?) AND si.item_type IN ('service', 'extra')`,
     [prepaid.map((r) => r.id)]
@@ -150,7 +134,7 @@ async function withPrepaidBalance(rows) {
     const paidServiceIds = mine.filter((l) => l.item_type === 'service').map((l) => l.item_id);
     if (r.service && r.service.id && !paidServiceIds.includes(r.service.id)) {
       // Prestation changée après le paiement : seule la différence (si plus chère) reste due.
-      const paidSvc = mine.filter((l) => l.item_type === 'service').reduce((a, l) => a + l.unit_price_cents * l.quantity, 0);
+      const paidSvc = mine.filter((l) => l.item_type === 'service').reduce((a, l) => a + l.unit_price_cents * l.quantity + l.gift_cents, 0);   // part payée par carte cadeau comprise
       const diff = (r.service.price_cents || 0) - paidSvc;
       if (diff > 0) lines.push({ item_type: 'service', item_id: r.service.id, item_name: r.service.name + ' (complément)', unit_price_cents: diff, quantity: 1 });
     }
@@ -478,29 +462,12 @@ async function validateCheckin(salonId, body, opts = {}) {
     }
   }
 
-  // Un même cadeau ne peut pas servir à créer plusieurs entrées actives
-  // à la fois dans la file (le code ne marque rien comme "utilisé" tant
-  // que le passage n'est pas réellement encaissé) — sans ce garde-fou,
-  // un même code pouvait être réutilisé un nombre illimité de fois
-  // avant ce moment-là. (Pas de cadeau dans une inscription a plusieurs : opts.noGift.)
-  const key = opts.noGift ? null : clientKey({ email, phone, client_name });
-  if (key) {
-    const [[unusedGift]] = await pool.query(
-      'SELECT id FROM gift_cards WHERE salon_id = ? AND used_at IS NULL AND voided_at IS NULL AND ' +
-      '(recipient_email = ? OR recipient_phone = ? OR recipient_name = ?) LIMIT 1',
-      [salonId, email || '', phone || '', client_name]
-    );
-    if (unusedGift) {
-      const [existingRows] = await pool.query(
-        `SELECT id, client_name, email, phone FROM queue
-         WHERE salon_id = ? AND (status IN ('waiting','in_progress') OR (status = 'done' AND paid_at IS NULL))`,
-        [salonId]
-      );
-      const alreadyActive = existingRows.some((r) => clientKey(r) === key);
-      if (alreadyActive) {
-        return { status: 409, error: 'Ce cadeau est déjà utilisé pour une visite en cours — impossible de le réutiliser tant que celle-ci n\'est pas terminée.' };
-      }
-    }
+  // Code de carte cadeau déjà vérifié à la borne : rattaché au passage, la caisse ne le redemandera pas.
+  let giftCardId = null;
+  if (body.gift_code && !opts.noGift) {
+    const [[card]] = await pool.query('SELECT id FROM gift_cards WHERE salon_id = ? AND code = ? AND voided_at IS NULL', [salonId, GC.normCode(body.gift_code)]);
+    if (!card) return { status: 404, error: 'Carte cadeau introuvable pour ce salon' };
+    giftCardId = card.id;
   }
 
   // Le coiffeur choisi (si précisé) doit appartenir à CE salon - même
@@ -514,7 +481,7 @@ async function validateCheckin(salonId, body, opts = {}) {
     );
     if (!ownedBarber) return { status: 404, error: 'Coiffeur introuvable' };
   }
-  return { data: { client_name: String(client_name), email: email || null, phone: phone || null, service_id, barberId: checkinBarberId,
+  return { data: { client_name: String(client_name), email: email || null, phone: phone || null, service_id, barberId: checkinBarberId, giftCardId,
                    extras: Array.isArray(extras) ? extras : [], products: productSelections } };
 }
 
@@ -523,9 +490,9 @@ async function validateCheckin(salonId, body, opts = {}) {
 async function insertCheckin(salonId, d, offsetSec = 0) {
   const id = crypto.randomUUID();
   await pool.query(
-    `INSERT INTO queue (id, salon_id, client_name, email, phone, service_id, barber_id, status, checkin_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', DATE_ADD(NOW(), INTERVAL ? SECOND))`,
-    [id, salonId, d.client_name, d.email, d.phone, d.service_id, d.barberId, offsetSec]
+    `INSERT INTO queue (id, salon_id, client_name, email, phone, service_id, barber_id, status, checkin_at, gift_card_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', DATE_ADD(NOW(), INTERVAL ? SECOND), ?)`,
+    [id, salonId, d.client_name, d.email, d.phone, d.service_id, d.barberId, offsetSec, d.giftCardId || null]
   );
   if (d.extras.length) {
     await pool.query('INSERT INTO queue_extras (queue_id, extra_id) VALUES ?', [d.extras.map((extraId) => [id, extraId])]);
@@ -1462,6 +1429,7 @@ router.delete('/:id', requireAdmin, wrap(async (req, res) => {
 
   await pool.query('DELETE FROM queue WHERE id = ? AND salon_id = ?', [req.params.id, req.salon.id]);
   if (sale) {
+    await GC.refundSale(pool, req.salon.id, sale.id);   // payée avec une carte cadeau : le crédit revient sur la carte
     await pool.query('DELETE FROM sales WHERE id = ? AND salon_id = ?', [sale.id, req.salon.id]);
   }
   await recompute(req.salon.id);

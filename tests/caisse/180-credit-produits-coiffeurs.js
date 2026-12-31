@@ -144,7 +144,7 @@ const stock = (id) => Number(sql(`SELECT stock_quantity FROM products WHERE id='
   check('caisse : seulement le coiffeur choisi en haut (bulle), sa carte + les montants ; gratuit = rien à recharger', caisse.includes('<div id="credit-card"></div>') &&
     caisse.includes('var b = creditBalances.find(function (x) { return x.id === activeBarberId; });') && caisse.includes("if (currentCat === 'credit') renderCreditSection();") &&
     caisse.includes("(b.free || !low ? 'var(--green)' : 'var(--red)')") && caisse.includes('rien à recharger'));
-  check('caisse : pas de « C\'est un cadeau » pour une recharge de crédit coiffeur', caisse.includes('!ticketQueueId && !ticket.some(function (l) { return l.credit_barber_id; })'));
+  check('caisse : une recharge de crédit coiffeur ne se paie pas avec une carte cadeau', caisse.includes('Une recharge de crédit coiffeur ne se paie pas avec une carte cadeau.'));
   const scan = fs.readFileSync(path.join(__dirname, '../../public/scanner.js'), 'utf8');
   check('scanner caméra partagé (poste + dashboard) : BarcodeDetector sinon ZXing local', scan.includes("'BarcodeDetector' in window") && scan.includes("/vendor/zxing-0.21.3.min.js") &&
     poste.includes('<script src="/scanner.js?v=1"></script>') && dash.includes('<script src="/scanner.js?v=1"></script>') && fs.existsSync(path.join(__dirname, '../../public/vendor/zxing-0.21.3.min.js')));

@@ -4,7 +4,8 @@ const { pool, utcIso, getSettings, getCaisseLock, caisseDayStartUtc } = require(
 const { getVatRates, rateForItem, TABLES: VAT_TABLES } = require('../lib/vat');
 const { clientKey, earnLoyaltyPoint } = require('../lib/queueMath');
 const { contactError } = require('../lib/contact');
-const { sendGiftConfirmation } = require('../lib/mailer');
+const { sendGiftConfirmation, sendGiftUsed } = require('../lib/mailer');
+const GC = require('../lib/giftCards');
 const { compteLink } = require('../lib/safeUrl');
 const requireAdmin = require('../middleware/auth');
 const requireAdminOrBarber = require('../middleware/barberAuth');
@@ -16,17 +17,8 @@ const { withCashLock, HttpError } = require('../lib/cashLock');
 
 const router = express.Router();
 
-const PAYMENT_METHODS = ['especes', 'cb', 'autre', 'partage'];
-
-// Alphabet sans caractères ambigus à l'oral/à l'écrit (pas de 0/O, 1/I).
-const GIFT_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function generateGiftCode() {
-  let code = '';
-  for (let i = 0; i < 8; i++) {
-    code += GIFT_CODE_CHARS[crypto.randomInt(GIFT_CODE_CHARS.length)];
-  }
-  return code;
-}
+// 'cadeau' : ticket entièrement payé avec une carte cadeau (rien à encaisser).
+const PAYMENT_METHODS = ['especes', 'cb', 'autre', 'partage', 'cadeau'];
 
 /**
  * Enregistre une vente en caisse — indépendante de la file d'attente,
@@ -118,6 +110,15 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
   // servir n'est pas un cadeau à l'avance pour quelqu'un d'autre), et
   // exige le nom + téléphone + email du bénéficiaire pour un
   // rapprochement fiable plus tard.
+  // Paiement avec une carte cadeau : { code } (ou la carte rattachée au passage) + montant pris dessus, revérifié sous verrou.
+  const giftPay = req.body.gift_payment && typeof req.body.gift_payment === 'object'
+    ? { code: req.body.gift_payment.code ? String(req.body.gift_payment.code).slice(0, 20) : null, cents: Number(req.body.gift_payment.amount_cents) } : null;
+  if (giftPay) {
+    if (!Number.isInteger(giftPay.cents) || giftPay.cents <= 0) return res.status(400).json({ error: 'Montant pris sur la carte cadeau invalide' });
+    if (gift) return res.status(400).json({ error: 'Une carte cadeau ne peut pas s\'acheter avec une carte cadeau.' });
+    if (giftPay.code && codeBlocked(req, res)) return;
+  } else if (payment_method === 'cadeau') return res.status(400).json({ error: 'Moyen de paiement invalide' });
+
   if (gift) {
     if (queue_id) return res.status(400).json({ error: "Un cadeau ne peut pas venir d'un encaissement en attente" });
     if (!gift.recipient_name || !gift.recipient_phone || !gift.recipient_email) {
@@ -170,10 +171,21 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
       // Ticket groupé : la personne (passage) de cette ligne - seulement l'un des passages réglés par ce ticket.
       queue_id: groupIds.length && typeof it.queue_id === 'string' && linePassages.has(it.queue_id) ? it.queue_id : null,
       // Recharge du crédit produits d'un coiffeur (ligne sans article : rien ne sort du stock).
+      // Ligne « Carte cadeau » vendue (un montant, aucun article : rien ne sort du stock).
+      gift_card: Boolean(gift && it.gift_card === true),
       credit_barber_id: typeof it.credit_barber_id === 'string' && it.credit_barber_id ? it.credit_barber_id.slice(0, 36) : null
     });
   }
+  // Valeur de la carte vendue : la ligne « Carte cadeau » (à défaut tout le ticket : caisse pas encore rechargée).
+  let giftValue = 0;
+  if (gift) {
+    const cardLines = cleanItems.filter((it) => it.gift_card);
+    cardLines.forEach((it) => { it.item_type = 'product'; it.item_id = null; it.item_name = 'Carte cadeau'; });
+    giftValue = (cardLines.length ? cardLines : cleanItems).reduce((a, it) => a + it.unit_price_cents * it.quantity, 0);
+    if (giftValue < 100 || giftValue > GC.MAX_CARD_CENTS) return res.status(400).json({ error: 'Le montant de la carte cadeau doit être entre 1 € et ' + GC.MAX_CARD_CENTS / 100 + ' €.' });
+  }
   const creditLines = cleanItems.filter((it) => it.credit_barber_id);
+  if (creditLines.length && giftPay) return res.status(400).json({ error: 'Une recharge de crédit coiffeur ne se paie pas avec une carte cadeau.' });
   if (creditLines.length) {
     if (gift || req.body.balance) return res.status(400).json({ error: 'Une recharge de crédit coiffeur ne peut pas être un cadeau ni un reste à payer.' });
     creditLines.forEach((it) => { it.item_type = 'product'; it.item_id = null; });
@@ -214,7 +226,7 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
       // 0. Même demande déjà enregistrée : on renvoie la vente existante.
       if (clientRequestId) {
         const [[existing]] = await db.query(
-          'SELECT id, total_price_cents, payment_method, cash_cents, barber_id, ticket_number FROM sales WHERE salon_id = ? AND client_request_id = ?',
+          'SELECT id, total_price_cents, payment_method, cash_cents, barber_id, ticket_number, gift_cents, gift_left_cents FROM sales WHERE salon_id = ? AND client_request_id = ?',
           [req.salon.id, clientRequestId]
         );
         if (existing) {
@@ -266,9 +278,6 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
           balanceSale = true;
         } else {
           if (row.paid_at) throw new HttpError(409, row.prepaid_at ? 'Ce client a déjà payé d\'avance.' : 'Ce client a déjà été encaissé.');
-          if (advance && row.gift_card_id) {
-            throw new HttpError(409, 'Ce client vient avec un cadeau : il sera réglé par le cadeau à la fin de sa prestation.');
-          }
           const [markResult] = await db.query(
             'UPDATE queue SET paid_at = NOW(), prepaid_at = ' + (advance ? 'NOW()' : 'NULL') + ' WHERE id = ? AND salon_id = ? AND paid_at IS NULL',
             [queue_id, req.salon.id]
@@ -305,7 +314,6 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
           // Paiement anticipé autorisé pour tout client du Timer, même hors du groupe du payeur.
           early = true;
         } else if (g.status !== 'done') throw new HttpError(409, g.client_name + " : prestation pas encore terminée, impossible de l'encaisser avec le groupe.");
-        if (g.gift_card_id) throw new HttpError(409, g.client_name + ' vient avec un cadeau : il est réglé par son cadeau.');
         const [mark] = await db.query(
           'UPDATE queue SET paid_at = NOW(), prepaid_at = ' + (early ? 'NOW()' : 'NULL') + ' WHERE id = ? AND salon_id = ? AND paid_at IS NULL',
           [gid, req.salon.id]
@@ -377,11 +385,22 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         const [vrows] = await db.query(`SELECT id, vat_rate_id FROM ${VAT_TABLES[type]} WHERE salon_id = ? AND id IN (?)`, [req.salon.id, ids]);
         vrows.forEach((r) => { vatIdByItem[type + ':' + r.id] = r.vat_rate_id; });
       }
-      const itemRows = cleanItems.map((it) => {
+      // Carte cadeau : solde relu sous verrou (deux caisses en même temps ne peuvent pas dépenser le même argent), puis réparti.
+      let card = null, saleLines = cleanItems;
+      if (giftPay) {
+        card = await payingCard(db, req.salon.id, { code: giftPay.code, queueId: queue_id });
+        const b = await GC.balanceOf(pool, card.id, { queueId: queue_id, requestId: clientRequestId });
+        const due = cleanItems.reduce((a, it) => a + it.unit_price_cents * it.quantity, 0);
+        if (giftPay.cents > due) throw new HttpError(400, 'Le montant pris sur la carte cadeau dépasse le total du ticket.');
+        if (giftPay.cents > b.available) throw new HttpError(409, 'Il ne reste que ' + GC.euros(b.available) + ' disponibles sur cette carte cadeau : recommencez avec ce solde.');
+        if (payment_method === 'cadeau' && giftPay.cents < due) throw new HttpError(400, 'La carte cadeau ne couvre pas tout le ticket : choisissez comment le client complète.');
+        saleLines = GC.applyToLines(cleanItems, giftPay.cents);
+      }
+      const itemRows = saleLines.map((it) => {
         total += it.quantity * it.unit_price_cents;
         it.vat_rate = rateForItem(vatList, vatIdByItem[it.item_type + ':' + it.item_id]);
         const lineBarberId = it.barber_id && validLineBarberIds.has(it.barber_id) ? it.barber_id : null;
-        return [crypto.randomUUID(), saleId, it.item_type, it.item_id, it.item_name, it.unit_price_cents, it.quantity, lineBarberId, it.vat_rate, it.queue_id, it.original_price_cents];
+        return [crypto.randomUUID(), saleId, it.item_type, it.item_id, it.item_name, it.unit_price_cents, it.quantity, lineBarberId, it.vat_rate, it.queue_id, it.original_price_cents, it.gift_cents || 0];
       });
       // Paiement partagé : la part en espèces doit être strictement entre 0 et le total (le reste = carte).
       let cashCents = null;
@@ -397,14 +416,26 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
       const got = Number(req.body.cash_received_cents);
       const cashReceived = cashDue > 0 && req.body.cash_received_cents != null && Number.isInteger(got) && got >= cashDue && got <= 10000000 ? got : null;
       await db.query(
-        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id, card_manual_by, discount_cents, discount_label, discount_reason, discount_by, cash_received_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [saleId, req.salon.id, barberId, payment_method, total, cashCents, ticketNumber, queue_id || null, clientRequestId, cardManualBy,
-          discountInfo ? discountInfo.cents : 0, discountInfo ? discountInfo.label : null, discountInfo ? discountInfo.reason : null, discountInfo ? discountInfo.by : null, cashReceived]
+        'INSERT INTO sales (id, salon_id, barber_id, payment_method, total_price_cents, cash_cents, ticket_number, queue_id, client_request_id, card_manual_by, discount_cents, discount_label, discount_reason, discount_by, cash_received_cents, gift_cents, gift_card_id, gift_sold_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [saleId, req.salon.id, barberId, giftPay && total === 0 ? 'cadeau' : payment_method, total, cashCents, ticketNumber, queue_id || null, clientRequestId, cardManualBy,
+          discountInfo ? discountInfo.cents : 0, discountInfo ? discountInfo.label : null, discountInfo ? discountInfo.reason : null, discountInfo ? discountInfo.by : null, cashReceived, giftPay ? giftPay.cents : 0, card ? card.id : null, gift ? giftValue : 0]
       );
       await db.query(
-        'INSERT INTO sale_items (id, sale_id, item_type, item_id, item_name, unit_price_cents, quantity, barber_id, vat_rate, queue_id, original_price_cents) VALUES ?',
+        'INSERT INTO sale_items (id, sale_id, item_type, item_id, item_name, unit_price_cents, quantity, barber_id, vat_rate, queue_id, original_price_cents, gift_cents) VALUES ?',
         [itemRows]
       );
+
+      // 6 ter. Paiement par carte cadeau : le mouvement est écrit avec la vente (tout ou rien).
+      let giftUsed = null;
+      if (card) {
+        const whoId = req.actingBarberId || req.barberId;
+        const [[w]] = whoId ? await db.query('SELECT name FROM barbers WHERE id = ? AND salon_id = ?', [whoId, req.salon.id]) : [[null]];
+        const left = await GC.addMove(db, { salonId: req.salon.id, cardId: card.id, kind: 'use', cents: -giftPay.cents, by: w ? w.name : "l'admin", saleId, queueId: queue_id,
+          label: cleanItems.map((it) => (it.quantity > 1 ? it.quantity + ' × ' : '') + it.item_name).join(', ') });
+        await db.query('UPDATE sales SET gift_left_cents = ? WHERE id = ?', [left, saleId]);
+        if (clientRequestId) await db.query('DELETE FROM gift_card_holds WHERE id = ?', [clientRequestId]);
+        giftUsed = { cents: giftPay.cents, left_cents: left, card };
+      }
 
       // 6 bis. Recharges de crédit produits : +montant sur le crédit du coiffeur, lié à cette vente.
       if (creditLines.length) {
@@ -429,23 +460,25 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
       // 8. Cadeau : créé dans la même transaction que la vente qui l'a payé.
       let giftInfo = null;
       if (gift) {
-        const itemsSnapshot = cleanItems.map((it) => ({
+        const itemsSnapshot = cleanItems.filter((it) => !it.gift_card).map((it) => ({
           item_type: it.item_type, item_id: it.item_id, item_name: it.item_name,
           unit_price_cents: it.unit_price_cents, quantity: it.quantity
         }));
-        const code = generateGiftCode();
+        const code = GC.generateCode(), giftId = crypto.randomUUID();
         await db.query(
           `INSERT INTO gift_cards (id, salon_id, sale_id, recipient_name, recipient_phone, recipient_email, amount_cents, items_json, code)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [crypto.randomUUID(), req.salon.id, saleId, gift.recipient_name, gift.recipient_phone, gift.recipient_email, total, JSON.stringify(itemsSnapshot), code]
+          [giftId, req.salon.id, saleId, gift.recipient_name, gift.recipient_phone, gift.recipient_email, giftValue, JSON.stringify(itemsSnapshot), code]
         );
+        const [[seller]] = barberId ? await db.query('SELECT name FROM barbers WHERE id = ?', [barberId]) : [[null]];
+        await GC.addMove(db, { salonId: req.salon.id, cardId: giftId, kind: 'load', cents: giftValue, label: 'Achat de la carte', by: seller ? seller.name : "l'admin", saleId });
         giftInfo = { code, itemsSnapshot };
       }
 
       return {
         duplicate: false,
-        sale: { id: saleId, total_price_cents: total, payment_method, cash_cents: cashCents, barber_id: barberId, ticket_number: ticketNumber },
-        queueRow, groupRows, giftInfo, balanceSale
+        sale: { id: saleId, total_price_cents: total, payment_method: giftPay && total === 0 ? 'cadeau' : payment_method, cash_cents: cashCents, barber_id: barberId, ticket_number: ticketNumber },
+        queueRow, groupRows, giftInfo, balanceSale, giftUsed
       };
     });
   } catch (err) {
@@ -462,7 +495,8 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         id: outcome.sale.id, total_price_cents: outcome.sale.total_price_cents, payment_method: outcome.sale.payment_method, cash_cents: outcome.sale.cash_cents == null ? null : outcome.sale.cash_cents,
         barber_id: outcome.sale.barber_id, ticket_number: outcome.sale.ticket_number
       },
-      gift: outcome.giftCode ? { code: outcome.giftCode, email_sent: true } : null
+      gift: outcome.giftCode ? { code: outcome.giftCode, email_sent: true } : null,
+      gift_used: outcome.sale.gift_cents ? { cents: outcome.sale.gift_cents, left_cents: outcome.sale.gift_left_cents } : null
     });
   }
 
@@ -495,7 +529,7 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
     try {
       await sendGiftConfirmation(req.salon.id, gift.recipient_email, {
         recipientName: gift.recipient_name,
-        amountEur: (outcome.sale.total_price_cents / 100).toFixed(2).replace('.', ',') + ' €',
+        amountEur: GC.euros(giftValue),
         items: outcome.giftInfo.itemsSnapshot,
         code: outcome.giftInfo.code,
         accountUrl: compteLink(req, { email: gift.recipient_email })
@@ -513,7 +547,17 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
     giftResult = { code: outcome.giftInfo.code, email_sent: giftEmailSent };
   }
 
-  res.json({ ok: true, sale: outcome.sale, gift: giftResult });
+  // Paiement par carte : le bénéficiaire est prévenu à chaque utilisation (il voit tout de suite un usage qui n'est pas le sien).
+  const gu = outcome.giftUsed;
+  if (gu) {
+    sendGiftUsed(req.salon.id, gu.card.recipient_email, {
+      recipientName: gu.card.recipient_name, used: GC.euros(gu.cents), left: GC.euros(gu.left_cents),
+      lines: cleanItems.map((it) => ({ name: (it.quantity > 1 ? it.quantity + ' × ' : '') + it.item_name, price: GC.euros(it.unit_price_cents * it.quantity) })),
+      accountUrl: compteLink(req, { email: gu.card.recipient_email })
+    }).catch((err) => console.error('[gift] email « carte utilisée » non envoyé :', err.message));
+  }
+
+  res.json({ ok: true, sale: outcome.sale, gift: giftResult, gift_used: gu ? { cents: gu.cents, left_cents: gu.left_cents } : null });
 }));
 
 /**
@@ -586,157 +630,95 @@ router.get('/', requireAdminOrBarber, wrap(async (req, res) => {
   });
 }));
 
+/* ---------- Carte cadeau en crédit (voir lib/giftCards.js) ---------- */
+
+// Codes faux : on ne compte QUE les codes inconnus, et on ne remet jamais le compteur à zéro sur un succès (sinon quelqu'un
+// qui connaît UN code valide relancerait son compteur entre deux séries d'essais).
+const CODE_LIMIT = { max: 15, windowMs: 15 * 60 * 1000, blockMs: 15 * 60 * 1000 };
+function codeBlocked(req, res) {
+  const blockedFor = isBlocked('gift-lookup:' + req.salon.id + ':' + (req.ip || 'unknown'));
+  if (!blockedFor) return false;
+  res.set('Retry-After', String(blockedFor));
+  res.status(429).json({ error: 'Trop de tentatives, réessayez dans ' + Math.ceil(blockedFor / 60) + ' min.' });
+  return true;
+}
+async function cardByCode(req, code) {
+  const [[card]] = await pool.query('SELECT id, recipient_name, voided_at, amount_cents FROM gift_cards WHERE salon_id = ? AND code = ?', [req.salon.id, GC.normCode(code)]);
+  if (!card) recordFailure('gift-lookup:' + req.salon.id + ':' + (req.ip || 'unknown'), CODE_LIMIT);
+  return card || null;
+}
+
 /**
- * Utilise un bon cadeau pour régler une coupe en attente d'encaissement
- * — ne crée AUCUNE nouvelle vente (l'argent a déjà été compté le jour
- * de l'achat du cadeau), marque juste le cadeau consommé et la coupe
- * payée.
+ * Solde d'une carte, pour la caisse : par son code, ou celle rattachée au passage (queue_id : RDV réservé avec la carte, ou code
+ * déjà saisi à la borne). Ne dépense rien.
  */
-router.post('/gift-cards/:id/redeem', requireAdminOrBarber, wrap(async (req, res) => {
-  const { queue_id } = req.body;
-  if (!queue_id) return res.status(400).json({ error: 'queue_id requis' });
-
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [[gift]] = await conn.query(
-      'SELECT id, used_at, voided_at, pending_appointment_id, used_queue_id, amount_cents FROM gift_cards WHERE id = ? AND salon_id = ? FOR UPDATE',
-      [req.params.id, req.salon.id]
-    );
-    if (!gift) { await conn.rollback(); return res.status(404).json({ error: 'Bon cadeau introuvable' }); }
-    if (gift.used_at || gift.voided_at) { await conn.rollback(); return res.status(409).json({ error: 'Ce bon cadeau est déjà utilisé ou désactivé' }); }
-    if (!Number.isSafeInteger(Number(gift.amount_cents)) || Number(gift.amount_cents) <= 0) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Montant du cadeau invalide' });
-    }
-
-    const [[queueRow]] = await conn.query(
-      'SELECT barber_id, paid_at, gift_card_id, status, client_name, email, phone FROM queue WHERE id = ? AND salon_id = ? FOR UPDATE',
-      [queue_id, req.salon.id]
-    );
-    if (!queueRow) { await conn.rollback(); return res.status(404).json({ error: 'Client introuvable' }); }
-    if (req.actingBarberId && queueRow.barber_id !== req.actingBarberId) {
-      await conn.rollback();
-      return res.status(403).json({ error: "Ce n'est pas votre client." });
-    }
-    if (queueRow.paid_at || !['waiting', 'in_progress', 'done'].includes(queueRow.status)) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Ce passage ne peut pas être réglé par cadeau' });
-    }
-    if (queueRow.gift_card_id && queueRow.gift_card_id !== gift.id) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Un autre cadeau est associé à ce passage' });
-    }
-    if (gift.pending_appointment_id) {
-      const [[reserved]] = await conn.query(
-        'SELECT promoted_queue_id FROM appointments WHERE id = ? AND salon_id = ?',
-        [gift.pending_appointment_id, req.salon.id]
-      );
-      if (!reserved || reserved.promoted_queue_id !== queue_id) {
-        await conn.rollback();
-        return res.status(409).json({ error: 'Ce cadeau est réservé à un autre rendez-vous' });
-      }
-    }
-
-    const [giftResult] = await conn.query(
-      'UPDATE gift_cards SET used_at = NOW(), used_queue_id = ? WHERE id = ? AND salon_id = ? AND used_at IS NULL AND voided_at IS NULL',
-      [queue_id, gift.id, req.salon.id]
-    );
-    const [queueResult] = await conn.query(
-      'UPDATE queue SET paid_at = NOW(), gift_card_id = ? WHERE id = ? AND salon_id = ? AND paid_at IS NULL',
-      [gift.id, queue_id, req.salon.id]
-    );
-    if (giftResult.affectedRows !== 1 || queueResult.affectedRows !== 1) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Le cadeau ou le passage a déjà été utilisé' });
-    }
-    await conn.commit();
-    // La fidélité ne doit pas invalider un paiement cadeau déjà confirmé.
-    try {
-      await earnLoyaltyPoint(req.salon.id, queueRow);
-    } catch (loyaltyError) {
-      console.error('Gift redemption loyalty error:', loyaltyError);
-    }
-    res.json({ ok: true });
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
+router.post('/gift-cards/check', requireAdminOrBarber, wrap(async (req, res) => {
+  const queueId = typeof req.body.queue_id === 'string' ? req.body.queue_id.slice(0, 36) : '';
+  let card = null;
+  if (req.body.code) {
+    if (codeBlocked(req, res)) return;
+    card = await cardByCode(req, req.body.code);
+    if (!card) return res.status(404).json({ error: 'Code introuvable pour ce salon' });
+  } else {
+    const [[row]] = await pool.query('SELECT g.id, g.recipient_name, g.voided_at, g.amount_cents FROM queue q JOIN gift_cards g ON g.id = q.gift_card_id WHERE q.id = ? AND q.salon_id = ? AND g.salon_id = q.salon_id', [queueId, req.salon.id]);
+    if (!row) return res.status(404).json({ error: 'Aucune carte cadeau rattachée à ce client' });
+    card = row;
   }
+  if (card.voided_at) return res.status(409).json({ error: 'Cette carte cadeau est bloquée.' });
+  const b = await GC.balanceOf(pool, card.id, { queueId });
+  res.json({ ok: true, card: { recipient_name: card.recipient_name, balance_cents: b.balance, held_cents: b.held, available_cents: b.available } });
 }));
 
-/**
- * Consultation d'un cadeau par son code (public — utilisé par le
- * kiosk). Ne marque RIEN comme utilisé, juste une consultation : c'est
- * toujours la caisse qui encaisse réellement le cadeau.
- */
+/** Avant de lancer le terminal pour le complément : garde la part « carte cadeau » quelques minutes pour cette demande. */
+router.post('/gift-cards/hold', requireAdminOrBarber, wrap(async (req, res) => {
+  const requestId = typeof req.body.client_request_id === 'string' && /^[0-9a-fA-F-]{16,64}$/.test(req.body.client_request_id) ? req.body.client_request_id : null;
+  const cents = Number(req.body.amount_cents), queueId = typeof req.body.queue_id === 'string' ? req.body.queue_id.slice(0, 36) : '';
+  if (!requestId || !Number.isInteger(cents) || cents <= 0) return res.status(400).json({ error: 'Demande invalide' });
+  if (req.body.code && codeBlocked(req, res)) return;
+  try {
+    await withCashLock(req.salon.id, async (db) => {
+      const card = await payingCard(db, req.salon.id, { code: req.body.code, queueId });
+      const b = await GC.balanceOf(pool, card.id, { queueId, requestId });
+      if (b.available < cents) throw new HttpError(409, 'Il ne reste que ' + GC.euros(b.available) + ' disponibles sur cette carte cadeau.');
+      await db.query('DELETE FROM gift_card_holds WHERE expires_at < NOW() - INTERVAL 1 DAY');
+      await db.query('REPLACE INTO gift_card_holds (id, gift_card_id, amount_cents, expires_at) VALUES (?, ?, ?, NOW() + INTERVAL ? MINUTE)', [requestId, card.id, cents, GC.HOLD_MINUTES]);
+    });
+  } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+  res.json({ ok: true });
+}));
+
+/** Carte qui paie : par son code, sinon seulement celle rattachée au passage encaissé. Verrouillée jusqu'à la fin de la vente. */
+async function payingCard(db, salonId, by) {
+  let id = null;
+  if (!by.code) {
+    const [[row]] = await db.query('SELECT gift_card_id FROM queue WHERE id = ? AND salon_id = ?', [by.queueId || '', salonId]);
+    id = row && row.gift_card_id;
+    if (!id) throw new HttpError(400, 'Code de la carte cadeau requis');
+  }
+  const card = await GC.lockCard(db, salonId, id ? { id } : { code: GC.normCode(by.code) });
+  if (!card) throw new HttpError(404, 'Carte cadeau introuvable pour ce salon');
+  if (card.voided_at) throw new HttpError(409, 'Cette carte cadeau est bloquée.');
+  return card;
+}
+
+// Ancien fonctionnement (toute la carte d'un coup) : une caisse pas encore rechargée ne doit surtout plus pouvoir vider une carte.
+router.post('/gift-cards/:id/redeem', requireAdminOrBarber, (req, res) => {
+  res.status(410).json({ error: 'La carte cadeau fonctionne maintenant en crédit : rechargez la page de la caisse, puis touchez « Carte cadeau » dans le ticket.' });
+});
+
+/** Borne (public) : le code est-il bon, et combien reste-t-il ? Jamais l'email, le téléphone ni le nom complet du bénéficiaire. */
 router.get('/gift-cards/lookup', wrap(async (req, res) => {
-  const code = String(req.query.code || '').trim().toUpperCase();
-  if (!code) return res.status(400).json({ error: 'Code requis' });
-
-  // Route publique qui renvoie le nom, l'email et le téléphone du
-  // bénéficiaire : sans limite, un script pouvait tester des codes en boucle.
-  // On ne compte QUE les codes inconnus (404) - et on ne remet jamais le
-  // compteur à zéro sur un succès (contrairement au limiteur de connexion),
-  // sinon un attaquant qui connaît UN code valide l'utiliserait pour
-  // relancer son compteur entre deux séries d'essais.
-  const rlKey = 'gift-lookup:' + req.salon.id + ':' + (req.ip || 'unknown');
-  const blockedFor = isBlocked(rlKey);
-  if (blockedFor) {
-    res.set('Retry-After', String(blockedFor));
-    return res.status(429).json({ error: 'Trop de tentatives, réessayez dans ' + Math.ceil(blockedFor / 60) + ' min.' });
-  }
-
-  const [[gift]] = await pool.query(
-    `SELECT g.*, s.barber_id, b.name AS barber_name, b.photo_url AS barber_photo_url, b.active AS barber_active, b.accepts_appointments
-     FROM gift_cards g
-     JOIN sales s ON s.id = g.sale_id
-     LEFT JOIN barbers b ON b.id = s.barber_id
-     WHERE g.salon_id = ? AND g.code = ?`,
-    [req.salon.id, code]
-  );
-  if (!gift) {
-    recordFailure(rlKey, { max: 15, windowMs: 15 * 60 * 1000, blockMs: 15 * 60 * 1000 });
-    return res.status(404).json({ error: 'Code introuvable pour ce salon' });
-  }
-  if (gift.used_at) return res.status(409).json({ error: 'Ce cadeau a déjà été utilisé' });
-  if (gift.pending_appointment_id) return res.status(409).json({ error: 'Ce cadeau sert déjà à un rendez-vous en attente - annulez-le pour en reprendre un nouveau.' });
-
-  let items = [];
-  try { items = JSON.parse(gift.items_json || '[]'); } catch (e) { items = []; }
-
-  // Le coiffeur désigné (celui dont la bulle était sélectionnée à la
-  // vente) ne doit être proposé que s'il est toujours actif ET accepte
-  // toujours les RDV/le kiosk aujourd'hui - sinon on retombe sur le
-  // comportement normal (laisser choisir), plutôt que d'imposer un
-  // coiffeur qui n'est peut-être plus disponible.
-  const designatedBarber = (gift.barber_id && gift.barber_active && gift.accepts_appointments)
-    ? { id: gift.barber_id, name: gift.barber_name, photo_url: gift.barber_photo_url }
-    : null;
-
-  // Un coiffeur "sans rendez-vous" (accepts_appointments=0) ne peut pas
-  // être réservé en ligne - si le cadeau lui est explicitement lié, il
-  // faut bloquer toute réservation en ligne plutôt que de laisser le
-  // client choisir un autre coiffeur à sa place (le cadeau a été pensé
-  // pour être honoré précisément par ce coiffeur-là, en salon).
-  // Depuis que le client choisit librement son coiffeur (il n'est plus bloqué sur celui qui a encaissé
-  // le cadeau), un coiffeur « sans rendez-vous » ne bloque plus la réservation en ligne : le client en prend un autre.
-  const walkInOnly = false;
-
-  res.json({
-    ok: true,
-    gift: {
-      id: gift.id,
-      recipient_name: gift.recipient_name,
-      recipient_email: gift.recipient_email,
-      recipient_phone: gift.recipient_phone,
-      amount_cents: gift.amount_cents,
-      designated_barber: designatedBarber,
-      walk_in_only: walkInOnly,
-      items
-    }
-  });
+  if (!req.query.code) return res.status(400).json({ error: 'Code requis' });
+  if (codeBlocked(req, res)) return;
+  const card = await cardByCode(req, req.query.code);
+  if (!card) return res.status(404).json({ error: 'Code introuvable pour ce salon' });
+  if (card.voided_at) return res.status(409).json({ error: 'Cette carte cadeau est bloquée. Présentez-vous à l\'accueil.' });
+  const b = await GC.balanceOf(pool, card.id);
+  if (b.available <= 0) return res.status(409).json({ error: b.balance > 0 ? 'Tout le crédit de cette carte est déjà mis de côté pour un rendez-vous.' : 'Cette carte cadeau est terminée : il ne reste plus de crédit.' });
+  res.json({ ok: true, gift: { first_name: String(card.recipient_name || '').trim().split(/\s+/)[0].slice(0, 40), available_cents: b.available, items: [] } });
 }));
 
 module.exports = router;

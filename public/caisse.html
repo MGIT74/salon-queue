@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=71">
+<link rel="stylesheet" href="/app.css?v=72">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -1322,18 +1322,6 @@
           <div id="loyalty-btns" style="display:flex;flex-wrap:wrap;gap:8px"></div>
         </div>
 
-        <div id="gift-section" style="display:none;margin-bottom:14px">
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-bottom:10px">
-            <input type="checkbox" id="gift-checkbox" onchange="toggleGiftFields()" style="width:16px;height:16px">
-            C'est un cadeau pour quelqu'un d'autre
-          </label>
-          <div id="gift-fields" style="display:none">
-            <input id="gift-name" class="modal-input" placeholder="Nom du bénéficiaire" style="margin-bottom:8px">
-            <input id="gift-phone" class="modal-input" placeholder="Téléphone du bénéficiaire" style="margin-bottom:8px">
-            <input id="gift-email" class="modal-input" type="email" placeholder="Email du bénéficiaire">
-          </div>
-        </div>
-
         <div class="pay-grid">
           <button onclick="pay('especes')" id="pay-especes">Espèces</button>
           <button onclick="pay('cb')" id="pay-cb">CB</button>
@@ -1349,6 +1337,8 @@
             Espèces + CB
           </button>
         </div>
+        <!-- Ticket vide : vendre une carte. Ticket rempli : payer avec une carte (pop-up, voir gift-card.js). -->
+        <button type="button" class="btn btn-soft pay-split-btn" id="pay-gift" onclick="openGiftCard()">Carte cadeau</button>
         <button class="clear-ticket-btn" onclick="clearTicket()">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
           Vider le ticket
@@ -1530,10 +1520,11 @@
   </div>
 </div>
 
-<script src="/app.js?v=86"></script>
+<script src="/app.js?v=87"></script>
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/cash-change.js?v=3"></script>
+<script src="/gift-card.js?v=1"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script>requireSalonInUrl("Pour utiliser la caisse, ouvrez le lien de votre salon.");</script>
 <script>
@@ -2310,9 +2301,7 @@ function renderActive(force) {
       chipsHtml(cur) +
       '<div class="big-timer' + (t.over ? ' over' : '') + '" id="active-timer-value">' + t.text + '</div>' +
       '<div class="timer-sub' + (t.over ? ' over' : '') + '" id="active-timer-sub">' + t.label + ' · prévu ' + formatMinutes(cur.total_duration_min) + ' · ' + eur(cur.total_price_cents) + '</div>' +
-      (cur.gift_card
-        ? '<div class="hint" style="color:var(--green);margin:8px 0">🎁 Cadeau — supplément non modifiable, terminez la coupe telle quelle.</div>'
-        : '<button class="btn btn-soft" onclick="toggleExtrasPicker()">Ajouter un supplément</button>' +
+      ('<button class="btn btn-soft" onclick="toggleExtrasPicker()">Ajouter un supplément</button>' +
           '<div id="extras-picker" style="display:' + (extrasPickerOpen ? 'block' : 'none') + '">' + extrasOptions +
             '<button class="btn btn-primary" onclick="saveExtras(\'' + cur.id + '\')">Valider</button>' +
           '</div>') +
@@ -2533,26 +2522,12 @@ function paidBadgeHtml(q) {
   return q && q.paid_at ? '<div class="meta paid-badge" style="color:var(--green);font-weight:600">✓ Déjà payé</div>' : '';
 }
 
+/** Carte cadeau du client : réservée pour ce passage (explicit), ou simple information (il en a une). */
 function giftBadgeHtml(gift) {
-  var productNames = gift.items
-    .filter(function (it) { return it.item_type === 'product'; })
-    .map(function (it) { return it.quantity + ' × ' + it.item_name; })
-    .join(', ');
-  var label = gift.explicit
-    ? (productNames ? '🎁 Cadeau — à remettre : ' + esc(productNames) : '🎁 Cadeau')
-    : 'ℹ️ Rappel : cadeau non réclamé en attente' + (productNames ? ' (' + esc(productNames) + ')' : '') + ' — sans rapport avec cette venue';
-  return '<div class="meta" style="color:' + (gift.explicit ? 'var(--green)' : 'var(--grey)') + '">' + label + '</div>';
+  return '<div class="meta" style="color:' + (gift.explicit ? 'var(--green)' : 'var(--grey)') + '">🎁 ' + (gift.explicit ? 'Paie avec sa carte cadeau' : 'A une carte cadeau (' + eur(gift.available_cents) + ')') + '</div>';
 }
-
 function giftDetailHtml(gift) {
-  var itemsList = gift.items.map(function (it) { return it.quantity + ' × ' + esc(it.item_name); }).join(', ');
-  var title = gift.explicit
-    ? '🎁 Cadeau (' + eur(gift.amount_cents) + ')'
-    : 'ℹ️ Cadeau non réclamé (sans rapport avec cette venue) — ' + eur(gift.amount_cents);
-  return '<div class="detail-row" style="flex-direction:column;align-items:flex-start;gap:4px">' +
-    '<span class="detail-label" style="color:' + (gift.explicit ? 'var(--green)' : 'var(--grey)') + '">' + title + '</span>' +
-    '<span class="detail-value" style="font-weight:400">' + itemsList + '</span>' +
-    '</div>';
+  return '<div class="detail-row"><span class="detail-label">🎁 Carte cadeau</span><span class="detail-value">' + eur(gift.available_cents) + (gift.explicit ? ' · pour ce passage' : '') + '</span></div>';
 }
 
 function toggleNextDetail(id) {
@@ -2625,11 +2600,7 @@ function finishMine(id) {
   var cur = queue.find(function (q) { return q.id === id; });
   barberApi('/api/queue/' + id + '/finish', { method: 'POST', body: {} })
     .then(function () {
-      if (cur && cur.gift_card) {
-        toast('Coupe terminée — ' + cur.client_name + ' a un cadeau à récupérer, direction la caisse');
-      } else {
-        toast('Coupe terminée — envoyez le client à la caisse');
-      }
+      toast('Coupe terminée — ' + (cur && cur.gift_card && cur.gift_card.explicit ? cur.client_name + ' paie avec sa carte cadeau, direction la caisse' : 'envoyez le client à la caisse'));
       return refreshTimer();
     })
     .catch(function (e) { toast(e.message, true); });
@@ -4221,7 +4192,7 @@ function adRenderMarketing(r) {
   (r.gifts || []).forEach(function (g) {
     var itemsList = (g.items || []).map(function (it) { return it.quantity + ' × ' + it.item_name; }).join(', ');
     parts.push('<div class="detail-row" style="flex-direction:column;align-items:flex-start;gap:2px">' +
-      '<span class="detail-label" style="color:' + (g.used_at ? 'var(--grey)' : 'var(--green)') + '">' + (g.used_at ? '🎁 Cadeau utilisé' : '🎁 Cadeau disponible') + ' (' + eur(g.amount_cents) + ')</span>' +
+      '<span class="detail-label" style="color:' + (g.used_at ? 'var(--grey)' : 'var(--green)') + '">' + (g.blocked ? '🎁 Carte cadeau bloquée' : g.balance_cents <= 0 ? '🎁 Carte cadeau terminée' : '🎁 Carte cadeau : reste ' + eur(g.balance_cents)) + ' (sur ' + eur(g.amount_cents) + ')</span>' +
       '<span class="detail-value" style="font-weight:400">' + esc(itemsList) + '</span></div>');
   });
   document.getElementById('ad-marketing-content').innerHTML = parts.join('');
@@ -5064,6 +5035,7 @@ function printZTicket(id) {
       (breakdownHtml || '<div class="zline"><span>Aucun détail</span></div>') +
       '<div class="zline total"><span>Total (' + r.sales_count + ' vente' + (r.sales_count > 1 ? 's' : '') + ')</span><span>' + eur(r.total_cents) + '</span></div>' +
       zDiscountHtml(r) +
+      (zGiftHtml(r) ? '<div class="zsection-label">Cartes cadeaux</div>' + zGiftHtml(r) : '') +
       (byBarberHtml ? '<div class="zsection-label">Détail par coiffeur</div>' + byBarberHtml : '') +
       (byItemHtml ? '<div class="zsection-label">Détail par prestation / produit</div>' + byItemHtml : '') +
       (byVatHtml ? '<div class="zsection-label">Détail TVA</div>' + byVatHtml + '<div class="zline total"><span>Total TVA</span><span>' + eur(totalVatCents) + '</span></div>' : '') +
@@ -5289,6 +5261,7 @@ var scanCatcher = document.getElementById('scan-catcher');
 
 function focusScanCatcher() {
   if (!document.getElementById('panel-caisse').classList.contains('on')) return;
+  if (document.querySelector('.cc-overlay')) return;   // pop-up carte cadeau ou espèces ouverte : c'est elle qui reçoit le code tapé ou scanné
   scanCatcher.value = '';
   scanCatcher.focus();
 }
@@ -5549,14 +5522,9 @@ function renderPendingList() {
     }
     var giftNote = '';
     if (q.gift_card) {
-      var giftItemsList = (q.gift_card.items || []).map(function (it) {
-        return it.quantity + ' × ' + it.item_name;
-      }).join(', ');
       giftNote = q.gift_card.explicit
-        ? '<div class="lock-note" style="color:var(--green)">🎁 Cadeau disponible</div>' +
-          (giftItemsList ? '<div class="meta" style="color:var(--green)">' + esc(giftItemsList) + '</div>' : '')
-        : '<div class="lock-note" style="color:var(--grey)">ℹ️ Rappel : cadeau non réclamé en attente (sans rapport avec cette venue)</div>' +
-          (giftItemsList ? '<div class="meta" style="color:var(--grey)">' + esc(giftItemsList) + '</div>' : '');
+        ? '<div class="lock-note" style="color:var(--green)">🎁 Paie avec sa carte cadeau : ' + eur(q.gift_card.available_cents) + ' disponibles</div>'
+        : '<div class="lock-note" style="color:var(--grey)">🎁 A une carte cadeau (' + eur(q.gift_card.available_cents) + ') : demandez-lui son code s\'il veut l\'utiliser</div>';
     }
     var lr = q.loyalty_rewards;
     var lcAvail = (q.loyalty_cards || []).filter(function (c) { return (c.available || []).length; });
@@ -5566,23 +5534,18 @@ function renderPendingList() {
         ? '<div class="lock-note" style="color:var(--blue)">⭐ Fidélité : remise ' +
           (lr.service && lr.product ? 'prestation ou produit' : (lr.service ? 'prestation' : 'produit')) + ' disponible</div>'
         : '');
-    var explicitGift = Boolean(q.gift_card && q.gift_card.explicit);
-    var displayAmount = explicitGift ? q.gift_card.amount_cents : q.total_price_cents;
-    var mates = explicitGift ? [] : groupMatesOf(q);
+    var mates = groupMatesOf(q);
     // Membres du groupe encore en attente / en cours au salon : réglables maintenant (payés d'avance).
-    var earlyN = explicitGift ? 0 : (q.group_not_done || []).filter(function (m) { return m.queue_id && (m.state === 'waiting' || m.state === 'in_progress'); }).length;
+    var earlyN = (q.group_not_done || []).filter(function (m) { return m.queue_id && (m.state === 'waiting' || m.state === 'in_progress'); }).length;
     return '<div class="pending-card' + (isActive ? '' : ' locked') + '"' +
-      (isActive && !explicitGift ? ' onclick="usePendingForTicket(\'' + q.id + '\')"' : '') + '>' +
+      (isActive ? ' onclick="usePendingForTicket(\'' + q.id + '\')"' : '') + '>' +
       '<div class="pc-top"><div class="pc-info"><div class="name">' + esc(q.client_name) + '</div>' +
-      pendingGroupBadgeHtml(q, explicitGift ? [] : mates) +
+      pendingGroupBadgeHtml(q, mates) +
       '<div class="meta">' + esc(detail) + '</div>' +
       unstartedNoteHtml(q) +
       (isActive ? giftNote + loyaltyNote : '<div class="lock-note">En attente de son tour</div>') + '</div>' +
-      '<span class="amount">' + eur(displayAmount) + '</span></div>' +
+      '<span class="amount">' + eur(q.total_price_cents) + '</span></div>' +
         '<div class="pending-actions">' +
-        (isActive && explicitGift
-          ? '<button class="btn btn-primary" onclick="event.stopPropagation();useGiftCard(\'' + q.gift_card.id + '\',\'' + q.id + '\')">Utiliser le cadeau</button>'
-          : '') +
         (isActive && (mates.length || earlyN)
           ? '<button class="btn btn-primary" onclick="event.stopPropagation();usePendingGroupForTicket(\'' + q.id + '\')">Encaisser le groupe (' + (mates.length + earlyN + 1) + ')</button>'
           : '') +
@@ -5648,40 +5611,6 @@ function proposeLoyaltyActivation(queueId) {
   }
 }
 
-function useGiftCard(giftId, queueId) {
-  var q = pendingPayments.find(function (x) { return x.id === queueId; });
-  var gift = q && q.gift_card;
-  var items = (gift && gift.items) || [];
-
-  var itemsList = items.map(function (it) {
-    return it.quantity + ' × ' + it.item_name;
-  }).join(', ');
-  var hasProduct = items.some(function (it) { return it.item_type === 'product'; });
-  var message;
-  if (!items.length) {
-    message = 'Confirmer l\'utilisation de ce cadeau ?';
-  } else if (hasProduct) {
-    // Un produit physique à remettre en plus de la coupe - le rappel
-    // n'a de sens QUE dans ce cas précis.
-    message = 'Ce cadeau (' + eur(gift.amount_cents) + ') comprend : ' + itemsList + '. ' +
-      'Pensez à remettre au client le(s) produit(s) inclus.';
-  } else {
-    // Rien que des prestations/suppléments (déjà effectués pendant la
-    // coupe) - aucun rappel à faire, un message simple suffit.
-    message = 'Ce cadeau (' + eur(gift.amount_cents) + ') comprend : ' + itemsList + '.';
-  }
-
-  showConfirm(message, { title: 'Utiliser le cadeau' }).then(function (ok) {
-    if (!ok) return;
-    barberApi('/api/sales/gift-cards/' + giftId + '/redeem', { method: 'POST', body: { queue_id: queueId } })
-      .then(function () {
-        toast('Cadeau utilisé — client réglé');
-        loadPendingPayments();
-      })
-      .catch(function (e) { toast(e.message, true); });
-  });
-}
-
 function toggleDeferPayment(queueId) {
   barberApi('/api/queue/' + queueId + '/defer-payment', { method: 'POST', body: {} })
     .then(function (r) {
@@ -5715,9 +5644,9 @@ function pendingTicketLines(q, doneBy) {
 /* ---------- Encaissement groupé ----------
    Un seul ticket et un seul paiement pour plusieurs personnes : tout un groupe de RDV, ou un client qui paie pour
    un autre (même client d'un autre coiffeur). Chaque ligne garde son coiffeur (CA de chacun juste) et sa personne
-   (reçu détaillé, point de fidélité de chacun). Exclus : cadeau, paiement d'avance / reste à payer. */
+   (reçu détaillé, point de fidélité de chacun). Exclus : paiement d'avance / reste à payer. */
 function groupPayEligible(q) {
-  return Boolean(q && !q.prepaid && !(q.gift_card && q.gift_card.explicit));
+  return Boolean(q && !q.prepaid);
 }
 
 function ticketPersonIds() {
@@ -5757,7 +5686,7 @@ function groupEarlyMatesOf(q) {
   if (!q || !q.group_id) return [];
   return (q.group_not_done || []).filter(function (m) { return m.queue_id && (m.state === 'waiting' || m.state === 'in_progress'); })
     .map(function (m) { return (queue || []).find(function (x) { return x.id === m.queue_id; }); })
-    .filter(function (x) { return x && !x.paid_at && !(x.gift_card && x.gift_card.explicit); });
+    .filter(function (x) { return x && !x.paid_at; });
 }
 /** Recharge la file (tout le salon) avant d'ajouter des membres pas encore terminés au ticket. */
 function refreshQueueForGroup() {
@@ -5770,7 +5699,7 @@ function addPersonToTicket(queueId, silent) {
   var q = pendingById(queueId) || (queue || []).find(function (x) { return x.id === queueId && (x.status === 'waiting' || x.status === 'in_progress'); });
   if (!q || !ticketQueueId || ticketMode === 'balance') return false;
   if (ticketPersonIds().indexOf(q.id) !== -1) return false;
-  if (!groupPayEligible(q) || q.paid_at) { toast(q.client_name + ' ne peut pas être ajouté (cadeau ou paiement d\'avance).', true); return false; }
+  if (!groupPayEligible(q) || q.paid_at) { toast(q.client_name + ' ne peut pas être ajouté (paiement d\'avance).', true); return false; }
   var early = q.status === 'waiting' || q.status === 'in_progress';
   var doneBy = q.barber_id || null;
   pendingTicketLines(q, doneBy).forEach(function (l) {
@@ -5996,7 +5925,6 @@ function openAdvancePicker() {
       if (query) visible = visible.filter(function (item) { return String(item.client_name || '').toLocaleLowerCase('fr').includes(query); });
       candidates.innerHTML = visible.length ? visible.map(function (q) {
         var detail = svcLabel(q.service.name, q.extras);
-        var withGift = Boolean(q.gift_card && q.gift_card.explicit);
         var assignedBarber = allBarbers.find(function (b) { return b.id === q.barber_id; });
         var barberAvatar = '';
         if (!selectedBarber && assignedBarber) {
@@ -6008,11 +5936,11 @@ function openAdvancePicker() {
           barberAvatar = '<span class="gp-client-barber-avatar" title="Coiffeur : ' + esc(assignedBarber.name) + '" style="' + avatarStyle + '">' +
             (assignedBarber.photo_url ? '' : esc(initial)) + '</span>';
         }
-        return '<button type="button" class="advance-pick" data-id="' + esc(q.id) + '"' + (withGift ? ' disabled' : '') + '>' +
+        return '<button type="button" class="advance-pick" data-id="' + esc(q.id) + '"' + '>' +
           barberAvatar +
           '<span><span style="font-weight:600">' + esc(q.client_name) + '</span>' +
           '<span class="meta" style="display:block">' + esc(detail) + ' · ' + (q.status === 'in_progress' ? 'en cours' : 'en attente') +
-          (withGift ? ' · 🎁 réglé par son cadeau à la fin' : '') + '</span></span>' +
+          (q.gift_card && q.gift_card.explicit ? ' · 🎁 carte cadeau' : '') + '</span></span>' +
           '<span style="font-weight:700">' + eur(q.total_price_cents) + '</span></button>';
       }).join('') : '<div class="empty">Aucun client disponible pour ce filtre.</div>';
       Array.prototype.forEach.call(candidates.querySelectorAll('.advance-pick'), function (b) {
@@ -6221,7 +6149,7 @@ function ticketTotal() {
 /* ---------- Remise en caisse ---------- */
 /** Ligne remisable : pas une recharge de crédit coiffeur, pas un article déjà offert (0 €), et dans la portée choisie. */
 function discountEligible(l, d) {
-  if (!l || l.credit_barber_id || !(l.unit_price_cents > 0)) return false;
+  if (!l || l.credit_barber_id || l.gift_card || !(l.unit_price_cents > 0)) return false;
   if (d.scope === 'services') return l.item_type === 'service' || l.item_type === 'extra';
   if (d.scope === 'line') return !!l.discount_line;
   return true;
@@ -6295,7 +6223,7 @@ function removeTicketDiscount() {
 function openDiscountModal() {
   if (!ticket.length) return;
   if (ticketCreditOnly()) { toast('Pas de remise sur une recharge de crédit coiffeur.', true); return; }
-  if (document.getElementById('gift-checkbox') && document.getElementById('gift-checkbox').checked) { toast('Pas de remise sur une carte cadeau.', true); return; }
+  if (ticketGiftLine()) { toast('Pas de remise sur une carte cadeau.', true); return; }
   var lineIdx = ticket.findIndex(function (l) { return l.discount_line; });
   var st = ticketDiscount ? { mode: ticketDiscount.mode, value: ticketDiscount.value, scope: ticketDiscount.scope, reason: ticketDiscount.reason, line: lineIdx }
     : { mode: 'pct', value: 10, scope: 'all', reason: '', line: -1 };
@@ -6424,12 +6352,12 @@ function openDiscountModal() {
 function ticketLineHtml(l, i, justAddedIndex) {
         return '<div class="ticket-line' + (i === justAddedIndex ? ' enter' : '') + '">' +
           lineSellerBubbleHtml(l, i) +
-          '<div class="name">' + esc(l.item_name) + '</div>' +
-          '<div class="qty-ctrl">' +
+          '<div class="name">' + esc(l.item_name) + (l.gift_card ? '<div class="hint" style="margin:0">Pour ' + esc(l.gift_to.name) + '</div>' : '') + '</div>' +
+          (l.gift_card ? '<div class="qty-ctrl"><button onclick="changeQty(' + i + ',-1)" aria-label="Retirer la carte cadeau">−</button></div>' : '<div class="qty-ctrl">' +
             '<button onclick="changeQty(' + i + ',-1)">−</button>' +
             '<span class="qty-val">' + l.quantity + '</span>' +
             '<button onclick="changeQty(' + i + ',1)">+</button>' +
-          '</div>' +
+          '</div>') +
           '<div class="line-price">' + linePriceHtml(l, i) + '</div>' +
           '</div>';
 }
@@ -6483,8 +6411,8 @@ function renderTicket(justAddedIndex) {
   ['especes', 'cb', 'partage', 'discount'].forEach(function (m) {
     document.getElementById('pay-' + m).disabled = ticket.length === 0;
   });
+  document.getElementById('pay-gift').disabled = paymentInFlight;   // ticket vide aussi : on peut vendre une carte
   syncGridSel();
-  updateGiftVisibility();
   updateLoyaltyVisibility();
 }
 
@@ -6632,24 +6560,38 @@ function toggleLoyaltyDiscount(cardId, tierId) {
   renderTicket();
 }
 
-function toggleGiftFields() {
-  var checked = document.getElementById('gift-checkbox').checked;
-  document.getElementById('gift-fields').style.display = checked ? 'block' : 'none';
+/* ---------- Carte cadeau en crédit (pop-up : gift-card.js) ---------- */
+function ticketGiftLine() { return ticket.find(function (l) { return l.gift_card; }) || null; }
+/** Carte rattachée au client du ticket (RDV réservé avec elle, ou code saisi à la borne) : pas besoin de redemander le code. */
+function ticketLinkedGift() {
+  if (!ticketQueueId) return null;
+  var q = (pendingPayments || []).concat(queue || []).find(function (x) { return x.id === ticketQueueId; });
+  return q && q.gift_card && q.gift_card.explicit ? q.gift_card : null;
 }
-
-// La case "cadeau" n'a de sens que pour un ticket construit à la main
-// (jamais pour un encaissement qui vient de "En attente d'encaissement" —
-// ce client est déjà en train de se faire servir, ce n'est pas un
-// cadeau à l'avance pour quelqu'un d'autre).
-function updateGiftVisibility() {
-  var section = document.getElementById('gift-section');
-  // Ni pour une recharge de crédit coiffeur (le crédit est pour le coiffeur lui-même).
-  var show = ticket.length > 0 && !ticketQueueId && !ticket.some(function (l) { return l.credit_barber_id; });
-  section.style.display = show ? 'block' : 'none';
-  if (!show) {
-    document.getElementById('gift-checkbox').checked = false;
-    document.getElementById('gift-fields').style.display = 'none';
-  }
+function openGiftCard() {
+  if (paymentInFlight) return;
+  var line = ticketGiftLine();
+  if (!ticket.length || line) return openGiftSell(line);
+  if (ticket.some(function (l) { return l.credit_barber_id; })) { toast('Une recharge de crédit coiffeur ne se paie pas avec une carte cadeau.', true); return; }
+  var total = ticketTotal();
+  if (total <= 0) { toast('Rien à payer sur ce ticket.', true); return; }
+  var queueId = ticketQueueId;
+  GiftCard.pay({ total: total, linked: !!ticketLinkedGift(), check: function (q) { return barberApi('/api/sales/gift-cards/check', { method: 'POST', body: q.code ? { code: q.code, queue_id: queueId } : { queue_id: queueId } }); } })
+    .then(function (r) {
+      if (!r) return;
+      if (ticketTotal() !== total || ticketQueueId !== queueId) { toast('Le ticket a changé entre-temps : recommencez l\'encaissement.', true); return; }
+      pay(r.method, undefined, undefined, { code: r.code, cents: r.cents });
+    });
+}
+function openGiftSell(line) {
+  // Le coiffeur sélectionné est celui qui a vendu la carte (historique, chiffre de vente).
+  if (!activeBarberId) { toast('Veuillez sélectionner votre profil (bulle coiffeur) avant de vendre une carte cadeau', true); return; }
+  GiftCard.sell(line ? Object.assign({ cents: line.unit_price_cents }, line.gift_to) : null).then(function (r) {
+    if (!r) return;
+    if (!line) { line = { item_type: 'product', item_id: null, item_name: 'Carte cadeau', quantity: 1, barber_id: activeBarberId, gift_card: true }; ticket.push(line); }
+    line.unit_price_cents = r.cents; line.gift_to = { name: r.name, phone: r.phone, email: r.email };
+    renderTicket(ticket.length - 1);
+  });
 }
 
 // Empêche tout second clic (double-tap, ou re-clic pendant que le
@@ -6664,46 +6606,26 @@ function setPayButtonsLocked(locked) {
   document.getElementById('pay-cb').disabled = locked || ticket.length === 0;
   document.getElementById('pay-partage').disabled = locked || ticket.length === 0;
   document.getElementById('pay-discount').disabled = locked || ticket.length === 0;
+  document.getElementById('pay-gift').disabled = locked;
 }
 
-function pay(method, cashCents, received) {
+function pay(method, cashCents, received, giftPay) {
   if (!ticket.length || paymentInFlight) return;
   // Paiement partagé : on demande d'abord la part en espèces, puis on relance pay() avec ce montant.
   if (method === 'partage' && cashCents === undefined) { askSplitCash(); return; }
 
-  var gift = null;
-  if (document.getElementById('gift-checkbox').checked) {
-    // Le coiffeur actif (bulle sélectionnée) devient le coiffeur DÉSIGNÉ
-    // pour ce cadeau - le bénéficiaire n'aura plus à en choisir un lui-
-    // même au kiosk/à la réservation en ligne. Sans bulle sélectionnée,
-    // ce lien ne pourrait jamais se faire correctement (on retomberait
-    // sur "peu importe qui a ouvert la tablette ce matin-là", pas
-    // forcément le bon coiffeur) - on bloque donc ici plutôt que de
-    // laisser passer un cadeau mal attribué.
-    if (!activeBarberId) {
-      toast('Veuillez sélectionner votre profil (bulle coiffeur) avant de créer un cadeau', true);
-      return;
-    }
-    var gName = document.getElementById('gift-name').value.trim();
-    var gPhone = document.getElementById('gift-phone').value.trim();
-    var gEmail = document.getElementById('gift-email').value.trim();
-    if (!gName || !gPhone || !gEmail) {
-      toast('Nom, téléphone et email du bénéficiaire sont requis pour un cadeau', true);
-      return;
-    }
-    gift = { recipient_name: gName, recipient_phone: gPhone, recipient_email: gEmail };
-  }
-
-  if (gift && ticketDiscount && discountPlan().total > 0) { toast('Pas de remise sur une carte cadeau : retirez la remise ou décochez « cadeau ».', true); return; }
-
-  var total = ticketTotal();
+  var giftLine = ticketGiftLine();
+  var gift = giftLine ? { recipient_name: giftLine.gift_to.name, recipient_phone: giftLine.gift_to.phone, recipient_email: giftLine.gift_to.email } : null;
+  if (gift && discountPlan().total > 0) { toast('Pas de remise avec une carte cadeau : retirez la remise.', true); return; }
+  // total : le ticket. due : ce qu'il reste à encaisser une fois la carte cadeau déduite (tout, s'il n'y en a pas).
+  var total = ticketTotal(), due = total - (giftPay ? giftPay.cents : 0);
   // Espèces (ou part en espèces) : on demande toujours ce que donne le client, l'app calcule la monnaie à rendre.
-  var cashDue = method === 'especes' ? total : method === 'partage' ? cashCents : 0;
+  var cashDue = method === 'especes' ? due : method === 'partage' ? cashCents : 0;
   if (cashDue > 0 && received === undefined) {
     CashChange.ask(cashDue).then(function (got) {
       if (got === null) return;
       if (ticketTotal() !== total) { toast('Le ticket a changé entre-temps : recommencez l\'encaissement.', true); return; }
-      pay(method, cashCents, got);
+      pay(method, cashCents, got, giftPay);
     });
     return;
   }
@@ -6729,10 +6651,14 @@ function pay(method, cashCents, received) {
   });
   var saleDiscount = dplan.total > 0 ? { label: discountLabel(), reason: ticketDiscount.reason, admin_token: ticketDiscount.adminToken || undefined } : null;
   var usedLoyalty = loyaltyDiscount ? { card_id: loyaltyDiscount.card_id, tier_id: loyaltyDiscount.tier_id } : false; // le serveur retire les points de CE palier
-  var saleCtx = { method: method, cashDue: cashDue, cashReceived: received != null ? received : null, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? total - cashCents : total, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds, ticketSig: currentTicketSig(), discount: saleDiscount };
+  var saleCtx = { method: method, cashDue: cashDue, cashReceived: received != null ? received : null, cashCents: method === 'partage' ? cashCents : null, chargeCents: method === 'partage' ? due - cashCents : due, giftPay: giftPay || null, total: total, soldTicket: soldTicket, linkedQueueId: linkedQueueId, gift: gift, usedLoyalty: usedLoyalty, requestId: newRequestId(), ticketMode: ticketMode, ticketModeName: ticketModeName, groupIds: groupIds, ticketSig: currentTicketSig(), discount: saleDiscount };
 
   if (method === 'cb') {
-    startTpePayment(saleCtx);
+    if (!giftPay) { startTpePayment(saleCtx); return; }
+    // Complément par carte bancaire : la part « carte cadeau » est d'abord gardée, pour ne jamais débiter la CB pour rien.
+    barberApi('/api/sales/gift-cards/hold', { method: 'POST', body: { code: giftPay.code || undefined, amount_cents: giftPay.cents, queue_id: linkedQueueId || undefined, client_request_id: saleCtx.requestId } })
+      .then(function () { startTpePayment(saleCtx); })
+      .catch(function (e) { paymentInFlight = false; setPayButtonsLocked(false); toast(e.message, true); });
     return;
   }
 
@@ -6747,7 +6673,7 @@ function pay(method, cashCents, received) {
   // rendre la monnaie), sans attendre la fin de l'encaissement. Avec le
   // pont d'impression c'est une commande silencieuse ; sans pont, c'est
   // l'impression du ticket en fin de vente (pilote) qui l'ouvre, comme avant.
-  openCashDrawerOnCash();
+  if (method !== 'cadeau') openCashDrawerOnCash();   // tout payé par carte cadeau : pas d'argent, pas de tiroir
 
   // Espèces : même écran d'attente que la carte (sans les boutons
   // Annuler/Réessayer) - l'encaissement peut prendre un instant (ex.
@@ -6756,7 +6682,7 @@ function pay(method, cashCents, received) {
   var box = document.getElementById('tpe-box');
   box.classList.remove('fail');
   document.getElementById('tpe-spinner').style.display = 'block';
-  document.getElementById('tpe-amount').textContent = eur(saleCtx.total);
+  document.getElementById('tpe-amount').textContent = eur(due || total);
   document.getElementById('tpe-msg').textContent = 'Encaissement en cours…';
   document.getElementById('tpe-actions').style.display = 'none';
   document.getElementById('tpe-overlay').classList.add('on');
@@ -6978,7 +6904,7 @@ function finalizeSale(saleCtx) {
       payment_method: saleCtx.method, cash_cents: saleCtx.cashCents != null ? saleCtx.cashCents : undefined, cash_received_cents: saleCtx.cashReceived != null ? saleCtx.cashReceived : undefined, items: saleCtx.soldTicket, queue_id: saleCtx.linkedQueueId,
       group_queue_ids: saleCtx.groupIds && saleCtx.groupIds.length ? saleCtx.groupIds : undefined,
       balance: saleCtx.ticketMode === 'balance' ? true : undefined,
-      gift: saleCtx.gift, loyalty_redeem: saleCtx.usedLoyalty, client_request_id: saleCtx.requestId,
+      gift: saleCtx.gift, gift_payment: saleCtx.giftPay ? { code: saleCtx.giftPay.code || undefined, amount_cents: saleCtx.giftPay.cents } : undefined, loyalty_redeem: saleCtx.usedLoyalty, client_request_id: saleCtx.requestId,
       card_manual: saleCtx.cardManual ? true : undefined,
       discount: saleCtx.discount || undefined
     }
@@ -6994,11 +6920,12 @@ function finalizeSale(saleCtx) {
     // Carte cadeau vendue : son code est imprimé à la suite du ticket (bon détachable).
     var giftCoupon = (r.gift && r.gift.code) ? {
       code: r.gift.code, recipient_name: saleCtx.gift && saleCtx.gift.recipient_name,
-      items: saleCtx.soldTicket, amount_cents: saleCtx.total
+      items: [], amount_cents: saleCtx.soldTicket.reduce(function (a, l) { return a + (l.gift_card ? l.unit_price_cents : 0); }, 0)
     } : null;
     // Monnaie : rappelée en haut du reçu juste après la vente (à l'écran seulement, pas sur le ticket imprimé ni réaffiché).
     var toGive = saleCtx.cashReceived != null ? Math.max(0, saleCtx.cashReceived - saleCtx.cashDue) : 0;
-    showReceipt(saleCtx.soldTicket, saleCtx.total, saleCtx.method, { ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, cashReceived: saleCtx.cashReceived, gift: giftCoupon, discount: saleCtx.discount, toGive: toGive });
+    var giftUse = r.gift_used ? { cents: r.gift_used.cents, left_cents: r.gift_used.left_cents, fresh: true } : null;
+    showReceipt(giftUse ? GiftCard.split(saleCtx.soldTicket, giftUse.cents) : saleCtx.soldTicket, saleCtx.total, saleCtx.method, { giftUse: giftUse, ticketNumber: r.sale && r.sale.ticket_number, cashCents: saleCtx.cashCents, cashReceived: saleCtx.cashReceived, gift: giftCoupon, discount: saleCtx.discount, toGive: toGive });
     if (toGive && saleCtx.method === 'partage') openCashDrawerOnCash();   // le tiroir a pu être refermé pendant le paiement carte
     // Si un cadeau a été créé, on avertit toujours le coiffeur si l'email
     // du code n'est pas parti (SMTP non configuré, panne...) - sans ça,
@@ -7033,10 +6960,6 @@ function finalizeSale(saleCtx) {
     loyaltyRewardsAvailable = 0;
     loyaltyDiscount = null;
     ticketDiscount = null;
-    document.getElementById('gift-checkbox').checked = false;
-    document.getElementById('gift-name').value = '';
-    document.getElementById('gift-phone').value = '';
-    document.getElementById('gift-email').value = '';
     renderTicket();
     loadPendingPayments();
   }).catch(function (e) {
@@ -7132,7 +7055,7 @@ function restoreChargedSale() {
   showSaleSaveFailure(ctx, 'la page a été rechargée avant la fin de l\'enregistrement');
 }
 
-var PAYMENT_LABELS = { especes: 'Espèces', cb: 'Carte bancaire', partage: 'Espèces + carte' };
+var PAYMENT_LABELS = { especes: 'Espèces', cb: 'Carte bancaire', partage: 'Espèces + carte', cadeau: 'Carte cadeau' };
 
 // Lignes "moyen de paiement" d'un ticket : [libellé, centimes]. Un paiement partagé
 // montre les deux parts (espèces puis carte), les autres une seule ligne.
@@ -7141,6 +7064,11 @@ function paymentRowsFor(method, total, cashCents) {
     return [['Espèces', cashCents], ['Carte bancaire', total - cashCents]];
   }
   return [[PAYMENT_LABELS[method] || method, total]];
+}
+/** Avec une carte cadeau (gu = { cents, left_cents }) : sa part, le complément encaissé, puis ce qui reste dessus. */
+function paymentRowsWithGift(method, total, cashCents, gu) {
+  if (!gu) return paymentRowsFor(method, total, cashCents);
+  return [['Carte cadeau', gu.cents]].concat(total > gu.cents ? paymentRowsFor(method, total - gu.cents, cashCents) : []);
 }
 /** Espèces : « Reçu » et « Rendu » ([libellé, centimes]), vide si le montant donné n'a pas été noté. */
 function changeRowsFor(method, total, cashCents, received) {
@@ -7237,7 +7165,7 @@ function showReceipt(lines, total, method, opts) {
     var byRate = {};
     lines.forEach(function (l) {
       var rate = vatRateFor(l);
-      var ttc = l.unit_price_cents * l.quantity;
+      var ttc = l.unit_price_cents * l.quantity - (Number(l.gift_cents) || 0);   // part carte cadeau : TVA déjà comptée à l'achat de la carte
       var ht = rate > 0 ? ttc / (1 + rate / 100) : ttc;
       if (!byRate[rate]) byRate[rate] = { ht: 0, ttc: 0 };
       byRate[rate].ht += ht;
@@ -7257,9 +7185,11 @@ function showReceipt(lines, total, method, opts) {
     vatHtml = '<div class="rsep"></div><div class="rlegal-line" style="text-align:center">TVA non applicable, art. 293 B du CGI</div>';
   }
 
-  var paymentHtml = '<div class="rsep"></div>' + paymentRowsFor(method, total, opts.cashCents).map(function (r) {
+  var gu = opts.giftUse || null, paidNow = total - (gu ? gu.cents : 0);
+  if (gu && legalInfo.vat_number) vatHtml += '<div class="rlegal-line">TVA de la carte cadeau : comptée à son achat</div>';
+  var paymentHtml = '<div class="rsep"></div>' + paymentRowsWithGift(method, total, opts.cashCents, gu).map(function (r) {
     return '<div class="rline rtotal"><span>' + esc(r[0]) + '</span><span>' + eur(r[1]) + '</span></div>';
-  }).join('') + changeRowsFor(method, total, opts.cashCents, opts.cashReceived).map(function (r) {
+  }).join('') + changeRowsFor(method, paidNow, opts.cashCents, opts.cashReceived).concat(gu && gu.left_cents != null ? [['Reste sur la carte cadeau', gu.left_cents]] : []).map(function (r) {
     return '<div class="rline"><span>' + r[0] + '</span><span>' + eur(r[1]) + '</span></div>';
   }).join('');
 
@@ -7283,7 +7213,7 @@ function showReceipt(lines, total, method, opts) {
     ? '<div class="rsep"></div><div class="rlegal-line" style="text-align:center">' + footerParts.join('<br>') + '</div>'
     : '';
 
-  var html = (opts.toGive > 0 ? '<div class="rgive"><span>À rendre</span><strong>' + eur(opts.toGive) + '</strong></div>' : '') + headHtml + metaHtml + itemsHtml + summaryHtml + vatHtml + paymentHtml + footerHtml +
+  var html = (gu && gu.fresh ? '<div class="rgive"><span style="font-size:15.5px">Reste sur la carte</span><strong>' + eur(gu.left_cents) + '</strong></div>' : '') + (opts.toGive > 0 ? '<div class="rgive"><span>À rendre</span><strong>' + eur(opts.toGive) + '</strong></div>' : '') + headHtml + metaHtml + itemsHtml + summaryHtml + vatHtml + paymentHtml + footerHtml +
     '<div class="rlegal-line" style="text-align:center;margin-top:10px">Merci de votre visite</div>' +
     (opts.gift ? giftCouponHtml(opts.gift, salonName, whenDate) : '') +
     '<div class="receipt-actions">' +
@@ -7307,7 +7237,7 @@ function showReceipt(lines, total, method, opts) {
   currentReceiptCtx = {
     lines: lines, total: total, method: method, cashCents: opts.cashCents, cashReceived: opts.cashReceived,
     whenDate: whenDate, ticketNumber: ticketNumber, barberName: barberName, salonName: salonName,
-    gift: opts.gift || null, discount: opts.discount || null
+    gift: opts.gift || null, giftUse: gu, discount: opts.discount || null
   };
 }
 
@@ -7339,14 +7269,14 @@ function giftCouponHtml(g, salonName, whenDate) {
     '<div class="rlegal-line" style="text-align:center">' + esc(salonName) + '</div>' +
     '<div class="rsep"></div>' +
     (g.recipient_name ? '<div class="rline"><span>Pour</span><span>' + esc(g.recipient_name) + '</span></div>' : '') +
-    '<div class="rline"><span>Offert</span><span style="text-align:right">' + esc(giftCouponItemsLabel(g.items)) + '</span></div>' +
+    (g.items && g.items.length ? '<div class="rline"><span>Offert</span><span style="text-align:right">' + esc(giftCouponItemsLabel(g.items)) + '</span></div>' : '') +
     '<div class="rline"><span>Valeur</span><span>' + eur(g.amount_cents) + '</span></div>' +
     '<div class="rline"><span>Acheté le</span><span>' + whenDate.toLocaleDateString('fr-FR') + '</span></div>' +
     '<div class="rsep"></div>' +
     '<div class="rlegal-line" style="text-align:center">Votre code</div>' +
     '<div class="rgift-code">' + esc(g.code) + '</div>' +
     '<div class="rsep"></div>' +
-    '<div class="rlegal-line" style="text-align:center">Réservez en ligne ou à la borne du salon avec ce code.<br>Utilisable une seule fois.</div>' +
+    '<div class="rlegal-line" style="text-align:center">À dépenser en une ou plusieurs fois.<br>Au salon : donnez ce code à la caisse.<br>En ligne : avec votre compte client.</div>' +
     '<div class="rlegal-line" style="text-align:center;margin-top:8px">Bonne coupe !</div>';
 }
 
@@ -7377,7 +7307,7 @@ function printReceiptSilent() {
       cashCents: ctx.cashCents, cashReceived: ctx.cashReceived, discount: ctx.discount,
       whenDate: ctx.whenDate, ticketNumber: ctx.ticketNumber,
       barberName: ctx.barberName, salonName: ctx.salonName,
-      gift: ctx.gift, escpos: cfg.tpe_print_mode !== 'text'
+      gift: ctx.gift, giftUse: ctx.giftUse, escpos: cfg.tpe_print_mode !== 'text'
     });
     return barberApi('/api/tpe/print', {
       method: 'POST',
@@ -7490,7 +7420,7 @@ function buildReceiptText(lines, total, method, o) {
     var byRate = {};
     lines.forEach(function (l) {
       var rate = vatRateFor(l);
-      var ttc = l.unit_price_cents * l.quantity;
+      var ttc = l.unit_price_cents * l.quantity - (Number(l.gift_cents) || 0);   // part carte cadeau : TVA déjà comptée à l'achat de la carte
       var ht = rate > 0 ? ttc / (1 + rate / 100) : ttc;
       if (!byRate[rate]) byRate[rate] = { ht: 0, ttc: 0 };
       byRate[rate].ht += ht; byRate[rate].ttc += ttc;
@@ -7509,7 +7439,9 @@ function buildReceiptText(lines, total, method, o) {
   }
 
   out.push(sep());
-  paymentRowsFor(method, o.total != null ? o.total : total, o.cashCents).concat(changeRowsFor(method, o.total != null ? o.total : total, o.cashCents, o.cashReceived)).forEach(function (r) { out.push(twoCols(r[0], money(r[1]))); });
+  var fullT = o.total != null ? o.total : total, guT = o.giftUse || null;
+  if (guT && legalInfo.vat_number) out.push('TVA carte cadeau : a son achat');
+  paymentRowsWithGift(method, fullT, o.cashCents, guT).concat(changeRowsFor(method, fullT - (guT ? guT.cents : 0), o.cashCents, o.cashReceived), guT && guT.left_cents != null ? [['Reste carte cadeau', guT.left_cents]] : []).forEach(function (r) { out.push(twoCols(r[0], money(r[1]))); });
 
   if (legalInfo.siret) {
     var siretLine = 'SIRET ' + legalInfo.siret;
@@ -7536,7 +7468,8 @@ function buildReceiptText(lines, total, method, o) {
     out.push(sep());
     if (o.gift.recipient_name) out.push(twoCols('Pour', o.gift.recipient_name));
     var offered = giftCouponItemsLabel(o.gift.items);
-    if (('Offert ' + offered).length <= COLS) out.push(twoCols('Offert', offered));
+    if (!offered) { /* carte en crédit : juste un montant */ }
+    else if (('Offert ' + offered).length <= COLS) out.push(twoCols('Offert', offered));
     else { out.push('Offert'); wrapWords(offered, COLS - 2, COLS - 2).forEach(function (t) { out.push('  ' + t); }); }
     out.push(twoCols('Valeur', money(o.gift.amount_cents)));
     out.push(twoCols('Acheté le', o.whenDate.toLocaleDateString('fr-FR')));
@@ -7545,9 +7478,9 @@ function buildReceiptText(lines, total, method, o) {
     if (ESC) out.push('\x1B\x61\x01\x1D\x21\x11\x1B\x45\x01' + o.gift.code + '\x1B\x45\x00\x1D\x21\x00\x1B\x61\x00');
     else out.push(center(o.gift.code.split('').join(' ')));
     out.push(sep());
-    out.push(center('Réservez en ligne ou à la borne'));
-    out.push(center('du salon avec ce code.'));
-    out.push(center('Utilisable une seule fois.'));
+    out.push(center('A dépenser en plusieurs fois.'));
+    out.push(center('Au salon : code à la caisse.'));
+    out.push(center('En ligne : compte client.'));
     out.push('');
     out.push(center('Bonne coupe !'));
     out.push('');
@@ -7621,7 +7554,8 @@ function renderHistoryList() {
       '<div class="history-sale-head"><span>' + esc(s.barber_name || 'Non assigné') + ' · ' + esc(PAYMENT_LABELS[s.payment_method] || s.payment_method) +
         (s.card_manual_by ? '<span class="hs-badge amber" title="Réponse du terminal non reçue : paiement vérifié sur le terminal et validé à la main">validée à la main · ' + esc(s.card_manual_by) + '</span>' : '') +
         (s.advance ? '<span class="hs-badge green">✓ Payé d\'avance</span>' : s.balance ? '<span class="hs-badge blue">Reste à payer</span>' : '') + saleDiscountBadgeHtml(s) + '</span>' +
-      '<span class="amount">' + eur(s.total_price_cents) + '</span></div>' +
+      '<span class="amount">' + eur(s.total_price_cents + (Number(s.gift_cents) || 0)) + '</span></div>' +
+      (Number(s.gift_cents) > 0 ? '<div class="history-sale-when">Payé avec la carte cadeau <b>' + eur(s.gift_cents) + '</b>' + (s.gift_left_cents != null ? ' · reste <b>' + eur(s.gift_left_cents) + '</b>' : '') + '</div>' : '') +
       '<div class="history-sale-when">' + when + (s.client_name ? ' · ' + esc(s.client_name) + (s.advance ? ', avant sa coupe' : '') : '') + '</div>' +
       (changeRowsFor(s.payment_method, s.total_price_cents, s.cash_cents, s.cash_received_cents).length ? '<div class="history-sale-when">' + changeRowsFor(s.payment_method, s.total_price_cents, s.cash_cents, s.cash_received_cents).map(function (r) { return r[0] + ' <b>' + eur(r[1]) + '</b>'; }).join(' · ') + '</div>' : '') +
       '<div class="history-sale-items">' + itemsHtml + '</div>' +
@@ -7632,7 +7566,8 @@ function renderHistoryList() {
 
 function reprintSale(index) {
   var s = historySalesCache[index];
-  showReceipt(s.items, s.total_price_cents, s.payment_method, { when: s.created_at, barberName: s.barber_name || 'Non assigné', ticketNumber: s.ticket_number, cashCents: s.cash_cents, cashReceived: s.cash_received_cents,
+  var gu = Number(s.gift_cents) > 0 ? { cents: s.gift_cents, left_cents: s.gift_left_cents } : null;
+  showReceipt(gu ? GiftCard.restore(s.items) : s.items, s.total_price_cents + (gu ? gu.cents : 0), s.payment_method, { giftUse: gu, when: s.created_at, barberName: s.barber_name || 'Non assigné', ticketNumber: s.ticket_number, cashCents: s.cash_cents, cashReceived: s.cash_received_cents,
     discount: Number(s.discount_cents) > 0 ? { label: s.discount_label, reason: s.discount_reason } : null });
 }
 
