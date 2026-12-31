@@ -37,7 +37,7 @@
   .salon-switch-wrap select { font-family: inherit; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--fill); border: none; border-radius: 10px; padding: 8px 12px; max-width: 100%; }
   html.auth-checking #auth-layout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=72">
+<link rel="stylesheet" href="/app.css?v=73">
 <script>
   // Applique tout de suite la couleur du salon si on l'a déjà vue lors
   // d'une visite précédente (cache localStorage par salon), plutôt que
@@ -1617,7 +1617,7 @@ function renderGiftCards(giftCards) {
       '</div></div>' +
       '<div class="gift-moves">' + g.moves.map(function (m, i) {
         var plus = m.amount_cents > 0;
-        return '<div class="gift-move"' + (i >= 5 ? ' hidden' : '') + '><span><b>' + esc(m.kind === 'load' ? 'Carte reçue' : m.label || 'Utilisation') + '</b><small>' +
+        return '<div class="gift-move"' + (i >= 5 ? ' hidden' : '') + '><span><b>' + esc(m.kind === 'load' && m.label !== 'Crédit ajouté' ? 'Carte reçue' : m.label || 'Utilisation') + '</b><small>' +
           new Date(m.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + '</small></span><b class="' + (plus ? 'plus' : '') + '">' + (plus ? '+' : '−') + eur(Math.abs(m.amount_cents)) + '</b></div>';
       }).join('') + (g.moves.length > 5 ? '<button type="button" class="gift-more" onclick="this.parentNode.querySelectorAll(\'[hidden]\').forEach(function (x) { x.hidden = false; }); this.remove()">Voir tout l\'historique</button>' : '') + '</div>';
   }).join('');

@@ -236,6 +236,7 @@ const suite = [
   ['214-cartes-fines-equipe.js', false, ['exit']],
   ['215-rendu-monnaie.js', false, ['exit']],
   ['216-carte-cadeau-credit.js', false, ['exit']],
+  ['217-carte-cadeau-une-seule.js', false, ['exit']],
   ['204-supplement-nom-long-paye-avance.js', false, ['exit']],
 ];
 

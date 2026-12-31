@@ -386,7 +386,7 @@ router.get('/me', requireClient, wrap(async (req, res) => {
   const [giftCards] = await pool.query(
     `SELECT id, code, amount_cents, items_json, used_at, voided_at, created_at
      FROM gift_cards
-     WHERE salon_id = ? AND LOWER(TRIM(recipient_email)) = ?
+     WHERE salon_id = ? AND LOWER(TRIM(recipient_email)) = ? AND merged_into IS NULL
      ORDER BY created_at DESC LIMIT 20`,
     [c.salon_id, key]
   );

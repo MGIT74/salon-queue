@@ -1787,3 +1787,29 @@ INSERT INTO gift_card_moves (id, salon_id, gift_card_id, kind, amount_cents, lab
 UPDATE appointments a JOIN gift_cards g ON g.pending_appointment_id = a.id
   SET a.gift_hold_cents = g.amount_cents WHERE a.gift_hold_cents IS NULL AND g.used_at IS NULL;
 UPDATE gift_cards SET pending_appointment_id = NULL WHERE pending_appointment_id IS NOT NULL;
+
+-- ============================================================
+-- Une seule carte cadeau par bénéficiaire : un nouvel achat s'ajoute sur sa carte. Une carte regroupée garde son code, qui mène à
+-- la carte qui a reçu son crédit (merged_into). Mouvement « merge » : le même montant sort d'une carte et entre sur l'autre.
+-- À l'ajout de la colonne SEULEMENT (une fois) : les cartes actives au même email ET au même nom sont regroupées dans la plus ancienne.
+-- ============================================================
+SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'gift_cards' AND column_name = 'merged_into');
+SET @gift_merge_once := IF(@c = 0, 1, 0);
+SET @sql := IF(@c = 0, 'ALTER TABLE gift_cards ADD COLUMN merged_into CHAR(36) NULL, ADD KEY idx_gc_merged (merged_into)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+UPDATE gift_cards g JOIN (
+    SELECT salon_id, LOWER(TRIM(recipient_email)) AS e, LOWER(TRIM(recipient_name)) AS n, SUBSTRING(MIN(CONCAT(DATE_FORMAT(created_at, '%Y%m%d%H%i%s'), id)), 15) AS target
+    FROM gift_cards WHERE used_at IS NULL AND voided_at IS NULL AND merged_into IS NULL AND TRIM(recipient_email) <> ''
+    GROUP BY 1, 2, 3 HAVING COUNT(*) > 1) t
+  ON t.salon_id = g.salon_id AND t.e = LOWER(TRIM(g.recipient_email)) AND t.n = LOWER(TRIM(g.recipient_name))
+  SET g.merged_into = t.target
+  WHERE @gift_merge_once = 1 AND g.used_at IS NULL AND g.voided_at IS NULL AND g.merged_into IS NULL AND g.id <> t.target;
+-- Suite du regroupement, rejouable sans effet : crédit, puis RDV et passages, puis repère « carte terminée ».
+INSERT INTO gift_card_moves (id, salon_id, gift_card_id, kind, amount_cents, label)
+  SELECT UUID(), x.salon_id, IF(d.side = 1, x.id, x.merged_into), 'merge', IF(d.side = 1, -x.n, x.n), 'Regroupée'
+  FROM (SELECT g.id, g.salon_id, g.merged_into, SUM(m.amount_cents) AS n FROM gift_cards g JOIN gift_card_moves m ON m.gift_card_id = g.id
+        WHERE g.merged_into IS NOT NULL GROUP BY g.id, g.salon_id, g.merged_into HAVING SUM(m.amount_cents) > 0) x
+  JOIN (SELECT 1 AS side UNION ALL SELECT 2) d;
+UPDATE appointments a JOIN gift_cards g ON g.id = a.gift_card_id SET a.gift_card_id = g.merged_into WHERE g.merged_into IS NOT NULL;
+UPDATE queue q JOIN gift_cards g ON g.id = q.gift_card_id SET q.gift_card_id = g.merged_into WHERE g.merged_into IS NOT NULL;
+UPDATE gift_cards SET used_at = NOW() WHERE merged_into IS NOT NULL AND used_at IS NULL;

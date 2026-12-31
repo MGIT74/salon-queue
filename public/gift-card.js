@@ -1,6 +1,6 @@
 /**
  * Carte cadeau en crédit, pop-up de la caisse (bouton « Carte cadeau » du ticket).
- *   GiftCard.sell(ligneActuelle)            -> Promise({ cents, name, phone, email } ou null)  : ticket vide, on vend une carte
+ *   GiftCard.sell(ligneActuelle, existing)  -> Promise({ cents, name, phone, email, topUp } ou null) : ticket vide, on vend une carte
  *   GiftCard.pay({ total, linked, check })  -> Promise({ code, cents, method, name } ou null)  : ticket rempli, on paie avec
  * Le solde vient toujours du serveur (check), qui le revérifie au moment de la vente. Montants en centimes entiers.
  */
@@ -37,10 +37,10 @@ var GiftCard = (function () {
     return '<label class="gc-f' + (id === 'gc-email' ? ' wide' : '') + '">' + label + '<input id="' + id + '" type="' + type + '" value="' + esc(value || '') + '" autocomplete="off"' + (mode ? ' inputmode="' + mode + '"' : '') + '></label>';
   }
 
-  function sell(cur) {
+  function sell(cur, existing) {
     return new Promise(function (resolve) {
       cur = cur || {};
-      var v = cur.cents || 5000, custom = AMOUNTS.indexOf(v) === -1;
+      var busy = false, asked = null, v = cur.cents || 5000, custom = AMOUNTS.indexOf(v) === -1;
       var w = open(function (k) { act(k === 'enter' ? 'ok' : k); });
       if (!w) return resolve(null);
       w.box.innerHTML = head('Vendre une carte cadeau') +
@@ -58,10 +58,21 @@ var GiftCard = (function () {
       }
       function act(k) {
         if (k === 'close') { w.close(); resolve(null); return; }
+        if (asked) { if (k === 'add' || k === 'new') { asked.topUp = k === 'add'; w.close(); resolve(asked); } return; }
         var a = amount(), c = { name: $('#gc-name').value.trim(), phone: $('#gc-phone').value.trim(), email: $('#gc-email').value.trim() };
         var err = a < MIN || a > MAX ? 'Le montant doit être entre ' + eur(MIN) + ' et ' + eur(MAX) + '.' : contactProblem(c, { emailRequired: true, phoneRequired: true });
         if (err) { $('.gc-err').textContent = err; return; }
-        w.close(); resolve({ cents: a, name: c.name, phone: c.phone, email: c.email });
+        var out = { cents: a, name: c.name, phone: c.phone, email: c.email, topUp: false };
+        if (!existing) { w.close(); resolve(out); return; }
+        if (busy) return; busy = true; $('.cc-go').disabled = true;
+        // Il a déjà une carte (même email) : on propose d'ajouter dessus. Lecture impossible : vente normale, nouvelle carte.
+        existing({ email: c.email, name: c.name, amount_cents: a }).then(function (r) { return r.card; }, function () { return null; }).then(function (card) {
+          if (openOne !== w) return;
+          if (!card) { w.close(); resolve(out); return; }
+          asked = out;
+          w.box.innerHTML = head('Il a déjà une carte') + '<div class="gc-has"><b>' + esc(card.recipient_name) + '</b><span>' + esc(c.email) + '</span></div>' +
+            '<button type="button" class="cc-go" data-act="add">Ajouter ' + eur(a) + ' sur sa carte</button><button type="button" class="cc-go gc-soft" data-act="new">Créer une nouvelle carte</button>';
+        });
       }
       w.box.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) return;

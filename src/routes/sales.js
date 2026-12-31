@@ -4,7 +4,7 @@ const { pool, utcIso, getSettings, getCaisseLock, caisseDayStartUtc } = require(
 const { getVatRates, rateForItem, TABLES: VAT_TABLES } = require('../lib/vat');
 const { clientKey, earnLoyaltyPoint } = require('../lib/queueMath');
 const { contactError } = require('../lib/contact');
-const { sendGiftConfirmation, sendGiftUsed } = require('../lib/mailer');
+const { sendGiftConfirmation, sendGiftUsed, sendGiftTopUp } = require('../lib/mailer');
 const GC = require('../lib/giftCards');
 const { compteLink } = require('../lib/safeUrl');
 const requireAdmin = require('../middleware/auth');
@@ -231,7 +231,8 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         );
         if (existing) {
           const [[giftRow]] = await db.query('SELECT code FROM gift_cards WHERE sale_id = ? LIMIT 1', [existing.id]);
-          return { duplicate: true, sale: existing, giftCode: giftRow ? giftRow.code : null };
+          const [[topUp]] = giftRow ? [[null]] : await db.query("SELECT id FROM gift_card_moves WHERE sale_id = ? AND kind = 'load' LIMIT 1", [existing.id]);
+          return { duplicate: true, sale: existing, giftCode: giftRow ? giftRow.code : null, topUp: Boolean(topUp) };
         }
       }
 
@@ -464,15 +465,24 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
           item_type: it.item_type, item_id: it.item_id, item_name: it.item_name,
           unit_price_cents: it.unit_price_cents, quantity: it.quantity
         }));
+        const [[seller]] = barberId ? await db.query('SELECT name FROM barbers WHERE id = ?', [barberId]) : [[null]];
+        // Il a déjà une carte et l'équipe a choisi « Ajouter » : même carte, même code. Si ce n'est plus possible (bloquée entre-temps,
+        // plafond), on crée une nouvelle carte plutôt que de refuser : le terminal a peut-être déjà débité le client.
+        const topUp = gift.top_up === true ? await GC.reloadable(db, req.salon.id, gift.recipient_email, gift.recipient_name, giftValue) : null;
+        if (topUp) {
+          const own = await GC.lockCard(db, req.salon.id, { id: topUp.id });
+          const left = await GC.addMove(db, { salonId: req.salon.id, cardId: own.id, kind: 'load', cents: giftValue, label: GC.TOP_UP_LABEL, by: seller ? seller.name : "l'admin", saleId });
+          giftInfo = { topUp: own, left };
+        } else {
         const code = GC.generateCode(), giftId = crypto.randomUUID();
         await db.query(
           `INSERT INTO gift_cards (id, salon_id, sale_id, recipient_name, recipient_phone, recipient_email, amount_cents, items_json, code)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [giftId, req.salon.id, saleId, gift.recipient_name, gift.recipient_phone, gift.recipient_email, giftValue, JSON.stringify(itemsSnapshot), code]
         );
-        const [[seller]] = barberId ? await db.query('SELECT name FROM barbers WHERE id = ?', [barberId]) : [[null]];
         await GC.addMove(db, { salonId: req.salon.id, cardId: giftId, kind: 'load', cents: giftValue, label: 'Achat de la carte', by: seller ? seller.name : "l'admin", saleId });
         giftInfo = { code, itemsSnapshot };
+        }
       }
 
       return {
@@ -495,7 +505,7 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         id: outcome.sale.id, total_price_cents: outcome.sale.total_price_cents, payment_method: outcome.sale.payment_method, cash_cents: outcome.sale.cash_cents == null ? null : outcome.sale.cash_cents,
         barber_id: outcome.sale.barber_id, ticket_number: outcome.sale.ticket_number
       },
-      gift: outcome.giftCode ? { code: outcome.giftCode, email_sent: true } : null,
+      gift: outcome.giftCode ? { code: outcome.giftCode, email_sent: true } : outcome.topUp ? { topped_up: true, email_sent: true } : null,
       gift_used: outcome.sale.gift_cents ? { cents: outcome.sale.gift_cents, left_cents: outcome.sale.gift_left_cents } : null
     });
   }
@@ -526,8 +536,13 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
   let giftResult = null;
   if (outcome.giftInfo) {
     let giftEmailSent = true;
+    const top = outcome.giftInfo.topUp;
     try {
-      await sendGiftConfirmation(req.salon.id, gift.recipient_email, {
+      if (top) await sendGiftTopUp(req.salon.id, top.recipient_email, {
+        recipientName: top.recipient_name, added: GC.euros(giftValue), left: GC.euros(outcome.giftInfo.left), code: top.code,
+        accountUrl: compteLink(req, { email: top.recipient_email })
+      });
+      else await sendGiftConfirmation(req.salon.id, gift.recipient_email, {
         recipientName: gift.recipient_name,
         amountEur: GC.euros(giftValue),
         items: outcome.giftInfo.itemsSnapshot,
@@ -544,7 +559,8 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
       giftEmailSent = false;
       console.error('[gift] envoi email de confirmation échoué:', err.message);
     }
-    giftResult = { code: outcome.giftInfo.code, email_sent: giftEmailSent };
+    // Carte rechargée : jamais son code ni son solde (celui qui offre n'a pas à pouvoir dépenser le crédit déjà dessus).
+    giftResult = top ? { topped_up: true, recipient_name: top.recipient_name, email_sent: giftEmailSent } : { code: outcome.giftInfo.code, email_sent: giftEmailSent };
   }
 
   // Paiement par carte : le bénéficiaire est prévenu à chaque utilisation (il voit tout de suite un usage qui n'est pas le sien).
@@ -643,7 +659,7 @@ function codeBlocked(req, res) {
   return true;
 }
 async function cardByCode(req, code) {
-  const [[card]] = await pool.query('SELECT id, recipient_name, voided_at, amount_cents FROM gift_cards WHERE salon_id = ? AND code = ?', [req.salon.id, GC.normCode(code)]);
+  const card = await GC.findCard(pool, req.salon.id, { code: GC.normCode(code) });
   if (!card) recordFailure('gift-lookup:' + req.salon.id + ':' + (req.ip || 'unknown'), CODE_LIMIT);
   return card || null;
 }
@@ -667,6 +683,13 @@ router.post('/gift-cards/check', requireAdminOrBarber, wrap(async (req, res) => 
   if (card.voided_at) return res.status(409).json({ error: 'Cette carte cadeau est bloquée.' });
   const b = await GC.balanceOf(pool, card.id, { queueId });
   res.json({ ok: true, card: { recipient_name: card.recipient_name, balance_cents: b.balance, held_cents: b.held, available_cents: b.available } });
+}));
+
+/** Vente d'une carte : ce bénéficiaire en a-t-il déjà une ? Seulement oui / non et le nom, jamais le solde ni le code. */
+router.post('/gift-cards/existing', requireAdminOrBarber, wrap(async (req, res) => {
+  const cents = Number(req.body.amount_cents);
+  const card = Number.isInteger(cents) && cents > 0 ? await GC.reloadable(pool, req.salon.id, String(req.body.email || '').slice(0, 255), String(req.body.name || '').slice(0, 255), cents) : null;
+  res.json({ ok: true, card: card ? { recipient_name: card.recipient_name } : null });
 }));
 
 /** Avant de lancer le terminal pour le complément : garde la part « carte cadeau » quelques minutes pour cette demande. */

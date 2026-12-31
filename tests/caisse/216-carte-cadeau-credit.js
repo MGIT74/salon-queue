@@ -127,7 +127,7 @@ const sell = (cents, o) => api('POST', '/api/sales', Object.assign({ payment_met
     await snap(p, 'ticket'); await p.click('#pay-gift'); check('ticket vide : pop-up « Vendre une carte cadeau », 50 € par défaut', /Vendre une carte cadeau/.test(await T(p, '.gc-box')) && await T(p, '.gc-box .cc-go') === 'Ajouter au ticket : 50,00 €', await T(p, '.gc-box'));
     await p.click('.gc-box .cc-go'); check('coordonnées obligatoires', (await T(p, '.gc-err')).length > 5 && await p.isVisible('.gc-box'));
     await p.fill('#gc-other', '30,5'); check('autre montant : 30,50 €', await T(p, '.gc-box .cc-go') === 'Ajouter au ticket : 30,50 €'); await p.fill('#gc-other', '5000'); await p.fill('#gc-name', 'Aldin T216'); await p.fill('#gc-phone', '0612345678'); await p.fill('#gc-email', MAIL); await p.click('.gc-box .cc-go'); check('au-dessus de 1 000 € : refusé', /1000,00/.test(await T(p, '.gc-err')), await T(p, '.gc-err'));
-    await p.fill('#gc-other', ''); await p.click('.gc-amounts [data-a="5000"]'); await snap(p, 'vendre'); await p.click('.gc-box .cc-go');
+    await p.fill('#gc-other', ''); await p.click('.gc-amounts [data-a="5000"]'); await snap(p, 'vendre'); await p.click('.gc-box .cc-go'); await p.click('[data-act="new"]');
     check('ligne « Carte cadeau, pour Aldin » : 50 €', /Carte cadeau Pour Aldin T216/.test(await T(p, '#ticket-lines')) && await T(p, '#ticket-total') === '50,00 €', await T(p, '#ticket-lines'));
     await p.click('#pay-gift'); check('retoucher le bouton : on corrige la même carte', await p.inputValue('#gc-name') === 'Aldin T216'); await p.click('.gc-box .cc-x');
     await p.click('#pay-especes'); await p.click('.cc-exact'); await p.click('.cc-go'); await p.waitForSelector('.rgift-code', { timeout: 8000 });

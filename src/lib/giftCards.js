@@ -8,6 +8,7 @@ const { pool, utcIso } = require('../db');
  */
 const MAX_CARD_CENTS = 100000;   // 1 000 € par carte
 const HOLD_MINUTES = 15;
+const TOP_UP_LABEL = 'Crédit ajouté';
 
 // Alphabet sans caractères ambigus à l'oral / à l'écrit (pas de 0/O, 1/I).
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -65,7 +66,11 @@ async function addMove(db, m) {
 async function history(db, ids) {
   const out = {};
   if (!ids.length) return out;
-  const [rows] = await db.query('SELECT gift_card_id, kind, amount_cents, label, by_name, created_at FROM gift_card_moves WHERE gift_card_id IN (?) ORDER BY created_at DESC, kind = \'load\'', [ids]);
+  // Cartes regroupées dans celle-ci : leurs achats et dépenses font partie de l'historique (le transfert lui-même n'apporte rien).
+  const [rows] = await db.query(
+    `SELECT COALESCE(g.merged_into, g.id) AS gift_card_id, m.kind, m.amount_cents, m.label, m.by_name, m.created_at
+     FROM gift_cards g JOIN gift_card_moves m ON m.gift_card_id = g.id
+     WHERE (g.id IN (?) OR g.merged_into IN (?)) AND m.kind <> 'merge' ORDER BY m.created_at DESC, m.kind = 'load'`, [ids, ids]);
   rows.forEach((r) => { (out[r.gift_card_id] = out[r.gift_card_id] || []).push({ kind: r.kind, amount_cents: r.amount_cents, label: r.label, by: r.by_name || null, at: utcIso(r.created_at) }); });
   return out;
 }
@@ -91,20 +96,56 @@ function applyToLines(lines, cents) {
   return out;
 }
 
-/** La carte par son code (ou par celle rattachée au passage), verrouillée jusqu'à la fin de la transaction. */
-async function lockCard(db, salonId, by) {
-  const [[card]] = await db.query(
-    'SELECT id, code, recipient_name, recipient_email, voided_at FROM gift_cards WHERE salon_id = ? AND ' + (by.id ? 'id = ?' : 'code = ?') + ' FOR UPDATE',
-    [salonId, by.id || by.code]);
-  return card || null;
+/** Carte par son id ou son code. Une carte regroupée mène à celle qui a reçu son crédit : tous les codes restent bons. */
+async function findCard(db, salonId, by, tail = '') {
+  const cols = 'SELECT id, code, recipient_name, recipient_email, voided_at, merged_into FROM gift_cards WHERE salon_id = ? AND ';
+  const [[card]] = await db.query(cols + (by.id ? 'id = ?' : 'code = ?') + tail, [salonId, by.id || by.code]);
+  if (!card || !card.merged_into) return card || null;
+  const [[target]] = await db.query(cols + 'id = ?' + tail, [salonId, card.merged_into]);
+  return target || null;
+}
+/** La même, verrouillée jusqu'à la fin de la transaction. */
+const lockCard = (db, salonId, by) => findCard(db, salonId, by, ' FOR UPDATE');
+
+const normMail = (e) => String(e || '').trim().toLowerCase();
+/**
+ * Carte de ce bénéficiaire (même salon, même email) sur laquelle un nouvel achat peut s'ajouter : celle au même nom d'abord,
+ * puis une carte encore active, puis la plus récente. Jamais une carte bloquée, ni au-delà du plafond d'une carte.
+ */
+async function reloadable(db, salonId, email, name, cents) {
+  if (!normMail(email)) return null;
+  const [rows] = await db.query(
+    `SELECT id, recipient_name FROM gift_cards WHERE salon_id = ? AND LOWER(TRIM(recipient_email)) = ? AND voided_at IS NULL AND merged_into IS NULL
+     ORDER BY LOWER(TRIM(recipient_name)) = ? DESC, used_at IS NOT NULL, created_at DESC LIMIT 20`, [salonId, normMail(email), normMail(name)]);
+  const bal = await balances(db, rows.map((r) => r.id));
+  return rows.find((r) => bal[r.id].balance + cents <= MAX_CARD_CENTS) || null;
+}
+
+/** Regroupe les autres cartes actives du même bénéficiaire (même email) dans celle-ci. À appeler sous le verrou de caisse. */
+async function mergeInto(db, salonId, target, by) {
+  const [cards] = await db.query(
+    `SELECT id FROM gift_cards WHERE salon_id = ? AND LOWER(TRIM(recipient_email)) = ? AND id <> ? AND voided_at IS NULL AND used_at IS NULL AND merged_into IS NULL FOR UPDATE`,
+    [salonId, normMail(target.recipient_email), target.id]);
+  const bal = await balances(pool, cards.map((c) => c.id));
+  for (const c of cards) {
+    const cents = bal[c.id].balance;
+    if (cents > 0) {
+      await addMove(db, { salonId, cardId: c.id, kind: 'merge', cents: -cents, label: 'Regroupée', by });
+      await addMove(db, { salonId, cardId: target.id, kind: 'merge', cents, label: 'Regroupée', by });
+    }
+    await db.query('UPDATE gift_cards SET merged_into = ? WHERE id = ? OR merged_into = ?', [target.id, c.id, c.id]);
+    // Ce qui était mis de côté (RDV à venir, complément CB en cours) suit le crédit.
+    for (const t of ['appointments', 'queue', 'gift_card_holds']) await db.query('UPDATE ' + t + ' SET gift_card_id = ? WHERE gift_card_id = ?', [target.id, c.id]);
+  }
+  return cards.length;
 }
 
 /** Vente supprimée (fiche client effacée par l'admin) : le crédit utilisé revient sur la carte. */
 async function refundSale(db, salonId, saleId) {
-  const [used] = await db.query("SELECT gift_card_id, SUM(amount_cents) AS n FROM gift_card_moves WHERE salon_id = ? AND sale_id = ? AND kind IN ('use', 'refund') GROUP BY gift_card_id", [salonId, saleId]);
+  const [used] = await db.query("SELECT COALESCE(g.merged_into, g.id) AS gift_card_id, SUM(m.amount_cents) AS n FROM gift_card_moves m JOIN gift_cards g ON g.id = m.gift_card_id WHERE m.salon_id = ? AND m.sale_id = ? AND m.kind IN ('use', 'refund') GROUP BY 1", [salonId, saleId]);
   for (const u of used) if (Number(u.n) < 0) await addMove(db, { salonId, cardId: u.gift_card_id, kind: 'refund', cents: -Number(u.n), label: 'Vente annulée', by: "l'admin", saleId });
 }
 
 const euros = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
 
-module.exports = { MAX_CARD_CENTS, HOLD_MINUTES, generateCode, normCode, balances, balanceOf, addMove, history, applyToLines, lockCard, refundSale, euros };
+module.exports = { TOP_UP_LABEL, MAX_CARD_CENTS, HOLD_MINUTES, generateCode, normCode, balances, balanceOf, addMove, history, applyToLines, findCard, lockCard, reloadable, mergeInto, refundSale, euros };

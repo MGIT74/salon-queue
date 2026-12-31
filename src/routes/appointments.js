@@ -694,7 +694,8 @@ router.post('/', bookingRateLimiter, wrap(withBookingLock((req, res) => bookSing
 
 async function bookSingle(req, res) {
   if (!req.dryRun && !(await guestEmailVerified(req))) return verifyRequired(res);
-  const { client_name, email, phone, service_id, barber_id, extras, date, time, gift_id } = req.body;
+  const { client_name, email, phone, service_id, barber_id, extras, date, time } = req.body;
+  let gift_id = req.body.gift_id;
   const clientNote = req.body.client_note ? String(req.body.client_note).slice(0, 500) : null;
   if (!client_name) return res.status(400).json({ error: 'Le nom est requis' });
   if (!email) return res.status(400).json({ error: "L'email est requis pour la confirmation" });
@@ -800,6 +801,7 @@ async function bookSingle(req, res) {
     await conn.beginTransaction();
   if (gift_id) {
     const card = await GC.lockCard(conn, req.salon.id, { id: gift_id });
+    if (card) gift_id = card.id;   // carte regroupée entre-temps : celle qui a reçu son crédit
     const b = card && !card.voided_at ? await GC.balanceOf(pool, gift_id) : null;
     if (!b || b.available <= 0) {
       await conn.rollback();

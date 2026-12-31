@@ -235,6 +235,23 @@ async function sendGiftUsed(salonId, to, info) {
   });
 }
 
+/** Nouvel achat ajouté sur la carte qu'il a déjà : même code, nouveau solde. */
+async function sendGiftTopUp(salonId, to, info) {
+  const { tx, from, salon } = await getTransport(salonId, { force: true });
+  const url = info.accountUrl || '';
+  await tx.sendMail({
+    from, to,
+    subject: info.added + ' ajoutés sur votre carte cadeau — ' + salon,
+    text: `Bonjour ${info.recipientName},\n\n${info.added} viennent d'être ajoutés sur votre carte cadeau chez ${salon} !\n\nIl vous reste : ${info.left}\nVotre code ne change pas : ${info.code}\n` +
+          (url ? `\nVoir ma carte et réserver : ${url}\n` : '') + `\n${salon}`,
+    html: `<p>Bonjour ${h(info.recipientName)},</p><p><strong>${h(info.added)}</strong> viennent d'être ajoutés sur votre carte cadeau chez ${h(salon)} !</p>` +
+          `<p style="font-size:18px">Il vous reste <strong>${h(info.left)}</strong></p>` +
+          `<p>Votre code ne change pas : <strong style="font-size:20px;letter-spacing:2px">${h(info.code)}</strong></p>` +
+          (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Voir ma carte et réserver</a></p>` : '') +
+          `<p>${h(salon)}</p>`
+  });
+}
+
 async function sendTest(salonId, to) {
   const { tx, from, salon } = await getTransport(salonId, { force: true });
   await tx.sendMail({
@@ -553,7 +570,7 @@ async function sendCustomClientEmail(salonId, to, clientName, subject, message) 
 }
 
 module.exports = {
-  sendTurnSoon, sendTest, sendGiftConfirmation, sendGiftUsed, sendLoyaltyActivation, sendAppointmentConfirmation, sendGroupAppointmentConfirmation,
+  sendTurnSoon, sendTest, sendGiftConfirmation, sendGiftUsed, sendGiftTopUp, sendLoyaltyActivation, sendAppointmentConfirmation, sendGroupAppointmentConfirmation,
   sendAppointmentReminder, sendAppointmentCancelledByAdmin, sendAppointmentRescheduled, sendAppointmentServicesChanged, sendBookingCode,
   sendClientVerificationEmail, sendClientPasswordReset, sendClientSecurityNotice, sendAdminEmailVerification, sendSalonClosureNotice, sendCustomClientEmail, invalidateTransport, emailsPaused, forceSend
 };

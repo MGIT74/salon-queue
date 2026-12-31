@@ -56,7 +56,7 @@
 .cal-day.salon-closed::after{content:'Fermé';display:block;font-size:10px;font-weight:700;color:var(--red,#e65c5c);margin-top:2px}
 .salon-closure-banner{padding:10px 13px;border-radius:9px;margin:0 0 12px;background:rgba(160,100,100,.13);color:var(--red,#e65c5c);font-weight:650;font-size:13px}
 </style>
-<link rel="stylesheet" href="/app.css?v=72">
+<link rel="stylesheet" href="/app.css?v=73">
 <style>
   .wrap { max-width: none; margin: 0; padding: clamp(16px,1.8vw,28px); }
 
@@ -7212,11 +7212,15 @@ function toggleGiftCardVoid(id, name, currentlyVoided) {
 function openGiftHistory(id) {
   var g = giftCardsDataAll.find(function (x) { return x.id === id; });
   if (!g) return;
+  // Autres cartes actives du même email (nom différent, ou « nouvelle carte » choisie à la vente) : regroupables à la demande.
+  var mail = function (x) { return String(x.recipient_email || '').trim().toLowerCase(); }, live = function (x) { return !x.voided_at && x.balance_cents > 0; };
+  var others = live(g) && mail(g) ? giftCardsDataAll.filter(function (x) { return x.id !== g.id && live(x) && mail(x) === mail(g); }) : [];
   var overlay = _buildModal('<div class="gift-h-head"><div><div class="modal-title" style="margin:0">' + esc(g.recipient_name) + '</div><span class="hint" style="margin:0">Code ' + esc(g.code || '—') + '</span></div>' +
       '<div style="text-align:right"><span class="hint" style="margin:0">Reste</span><b class="gift-h-left">' + eur(g.balance_cents) + '</b></div></div>' +
     (g.held_cents > 0 ? '<div class="hint" style="margin:0 0 8px">Dont ' + eur(g.held_cents) + ' mis de côté pour un rendez-vous.</div>' : '') +
+    (others.length ? '<button class="btn btn-soft" id="gift-h-merge" style="width:100%;margin-bottom:12px">Regrouper avec ses autres cartes (+' + eur(others.reduce(function (a, x) { return a + x.balance_cents; }, 0)) + ')</button>' : '') +
     '<div class="gift-h-list">' + g.moves.map(function (m) {
-      var title = m.kind === 'load' ? 'Achat de la carte' : m.label || 'Utilisation';
+      var title = m.kind === 'load' && m.label !== 'Crédit ajouté' ? 'Achat de la carte' : m.label || 'Utilisation';
       return '<div class="gift-h-row"><span><b>' + esc(title) + '</b><small>' + new Date(m.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
         (m.by ? ' · ' + (m.kind === 'load' ? 'encaissée par ' : m.kind === 'adjust' ? 'corrigé par ' : 'par ') + esc(m.by) : '') + '</small></span><b>' + (m.amount_cents > 0 ? '+' : '−') + eur(Math.abs(m.amount_cents)) + '</b></div>';
     }).join('') + '</div>' +
@@ -7227,6 +7231,13 @@ function openGiftHistory(id) {
     '<div class="modal-actions"><button class="btn btn-soft" id="gift-h-close">Fermer</button><button class="btn btn-primary" id="gift-h-fix">Corriger le solde</button></div>');
   var $ = function (s) { return overlay.querySelector(s); }, sign = -1;
   $('#gift-h-close').onclick = function () { _closeModal(overlay); };
+  if (others.length) $('#gift-h-merge').onclick = function () {
+    _closeModal(overlay);
+    showConfirm('Regrouper toutes les cartes de ' + g.recipient_email + ' (' + [g].concat(others).map(function (x) { return x.recipient_name + ' ' + eur(x.balance_cents); }).join(', ') + ') sur une seule carte ? Tous les codes continueront à marcher et ouvriront le même solde. On ne peut pas les séparer ensuite.', { title: 'Regrouper les cartes' }).then(function (ok) {
+      if (!ok) return;
+      api('/api/owner/gift-cards/' + id + '/merge', { method: 'POST' }).then(function (r) { loadMarketingTab(); toast('Cartes regroupées : ' + eur(r.balance_cents)); }).catch(function (e) { toast(e.message, true); });
+    });
+  };
   overlay.querySelectorAll('[data-sign]').forEach(function (b) {
     b.onclick = function () { sign = Number(b.dataset.sign); overlay.querySelectorAll('[data-sign]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); }); };
   });
