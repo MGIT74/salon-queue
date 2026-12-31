@@ -4,8 +4,9 @@ const { pool, utcIso, getSettings, getCaisseLock, caisseDayStartUtc } = require(
 const { getVatRates, rateForItem, TABLES: VAT_TABLES } = require('../lib/vat');
 const { clientKey, earnLoyaltyPoint } = require('../lib/queueMath');
 const { contactError } = require('../lib/contact');
-const { sendGiftConfirmation, sendGiftUsed, sendGiftTopUp } = require('../lib/mailer');
+const { sendGiftConfirmation, sendGiftUsed, sendGiftTopUp, sendGiftCode, mailReady } = require('../lib/mailer');
 const GC = require('../lib/giftCards');
+const giftScan = require('../lib/giftScan');
 const { compteLink } = require('../lib/safeUrl');
 const requireAdmin = require('../middleware/auth');
 const requireAdminOrBarber = require('../middleware/barberAuth');
@@ -112,7 +113,7 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
   // rapprochement fiable plus tard.
   // Paiement avec une carte cadeau : { code } (ou la carte rattachée au passage) + montant pris dessus, revérifié sous verrou.
   const giftPay = req.body.gift_payment && typeof req.body.gift_payment === 'object'
-    ? { code: req.body.gift_payment.code ? String(req.body.gift_payment.code).slice(0, 20) : null, cents: Number(req.body.gift_payment.amount_cents) } : null;
+    ? { code: req.body.gift_payment.code ? String(req.body.gift_payment.code).slice(0, 24) : null, cents: Number(req.body.gift_payment.amount_cents) } : null;
   if (giftPay) {
     if (!Number.isInteger(giftPay.cents) || giftPay.cents <= 0) return res.status(400).json({ error: 'Montant pris sur la carte cadeau invalide' });
     if (gift) return res.status(400).json({ error: 'Une carte cadeau ne peut pas s\'acheter avec une carte cadeau.' });
@@ -505,7 +506,7 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
         id: outcome.sale.id, total_price_cents: outcome.sale.total_price_cents, payment_method: outcome.sale.payment_method, cash_cents: outcome.sale.cash_cents == null ? null : outcome.sale.cash_cents,
         barber_id: outcome.sale.barber_id, ticket_number: outcome.sale.ticket_number
       },
-      gift: outcome.giftCode ? { code: outcome.giftCode, email_sent: true } : outcome.topUp ? { topped_up: true, email_sent: true } : null,
+      gift: outcome.giftCode ? Object.assign(couponCode(outcome.giftCode), { email_sent: true }) : outcome.topUp ? { topped_up: true, email_sent: true } : null,
       gift_used: outcome.sale.gift_cents ? { cents: outcome.sale.gift_cents, left_cents: outcome.sale.gift_left_cents } : null
     });
   }
@@ -560,7 +561,7 @@ router.post('/', requireAdminOrBarber, wrap(async (req, res) => {
       console.error('[gift] envoi email de confirmation échoué:', err.message);
     }
     // Carte rechargée : jamais son code ni son solde (celui qui offre n'a pas à pouvoir dépenser le crédit déjà dessus).
-    giftResult = top ? { topped_up: true, recipient_name: top.recipient_name, email_sent: giftEmailSent } : { code: outcome.giftInfo.code, email_sent: giftEmailSent };
+    giftResult = top ? { topped_up: true, recipient_name: top.recipient_name, email_sent: giftEmailSent } : Object.assign(couponCode(outcome.giftInfo.code), { email_sent: giftEmailSent });
   }
 
   // Paiement par carte : le bénéficiaire est prévenu à chaque utilisation (il voit tout de suite un usage qui n'est pas le sien).
@@ -648,6 +649,9 @@ router.get('/', requireAdminOrBarber, wrap(async (req, res) => {
 
 /* ---------- Carte cadeau en crédit (voir lib/giftCards.js) ---------- */
 
+/** Code d'une carte vendue, avec de quoi l'imprimer en code-barres (scan : les chiffres, bars : les barres pour l'écran). */
+function couponCode(code) { const s = giftScan.toScan(code); return s ? { code, scan: s, bars: giftScan.bars(s) } : { code }; }
+
 // Codes faux : on ne compte QUE les codes inconnus, et on ne remet jamais le compteur à zéro sur un succès (sinon quelqu'un
 // qui connaît UN code valide relancerait son compteur entre deux séries d'essais).
 const CODE_LIMIT = { max: 15, windowMs: 15 * 60 * 1000, blockMs: 15 * 60 * 1000 };
@@ -682,7 +686,10 @@ router.post('/gift-cards/check', requireAdminOrBarber, wrap(async (req, res) => 
   }
   if (card.voided_at) return res.status(409).json({ error: 'Cette carte cadeau est bloquée.' });
   const b = await GC.balanceOf(pool, card.id, { queueId });
-  res.json({ ok: true, card: { recipient_name: card.recipient_name, balance_cents: b.balance, held_cents: b.held, available_cents: b.available } });
+  const out = { recipient_name: card.recipient_name, balance_cents: b.balance, held_cents: b.held, available_cents: b.available };
+  // « Voir le solde » : les derniers mouvements, seulement avec le code de la carte.
+  if (req.body.code && req.body.with_moves === true) out.moves = ((await GC.history(pool, [card.id]))[card.id] || []).slice(0, 5).map((m) => ({ kind: m.kind, amount_cents: m.amount_cents, label: m.label, at: m.at }));
+  res.json({ ok: true, card: out });
 }));
 
 /** Vente d'une carte : ce bénéficiaire en a-t-il déjà une ? Seulement oui / non et le nom, jamais le solde ni le code. */
@@ -690,6 +697,28 @@ router.post('/gift-cards/existing', requireAdminOrBarber, wrap(async (req, res) 
   const cents = Number(req.body.amount_cents);
   const card = Number.isInteger(cents) && cents > 0 ? await GC.reloadable(pool, req.salon.id, String(req.body.email || '').slice(0, 255), String(req.body.name || '').slice(0, 255), cents) : null;
   res.json({ ok: true, card: card ? { recipient_name: card.recipient_name } : null });
+}));
+
+/**
+ * Client sans son code : on l'envoie à l'adresse de la carte, jamais à l'écran (donner l'email d'un autre ne sert à rien), et la
+ * réponse est la même qu'il y ait une carte ou non.
+ */
+const SEND_LIMIT = { max: 10, windowMs: 15 * 60 * 1000, blockMs: 15 * 60 * 1000 }, SEND_MAIL_LIMIT = { max: 3, windowMs: 60 * 60 * 1000, blockMs: 60 * 60 * 1000 };
+router.post('/gift-cards/send-code', requireAdminOrBarber, wrap(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase().slice(0, 255);
+  if (contactError({ email }, { emailRequired: true, nameRequired: false })) return res.status(400).json({ error: 'Email invalide' });
+  const keys = [['gift-send:' + req.salon.id + ':' + (req.ip || 'unknown'), SEND_LIMIT], ['gift-send:' + req.salon.id + ':' + email, SEND_MAIL_LIMIT]];
+  if (keys.some((k) => isBlocked(k[0]))) return res.status(429).json({ error: 'Trop d\'envois, réessayez plus tard.' });
+  keys.forEach((k) => recordFailure(k[0], k[1]));
+  if (!(await mailReady(req.salon.id))) return res.status(502).json({ error: 'Les emails du salon ne sont pas configurés (Réglages).' });
+  const [cards] = await pool.query(
+    'SELECT id, code, recipient_name, recipient_email FROM gift_cards WHERE salon_id = ? AND LOWER(TRIM(recipient_email)) = ? AND voided_at IS NULL AND used_at IS NULL AND merged_into IS NULL ORDER BY created_at LIMIT 10', [req.salon.id, email]);
+  if (cards.length) {
+    const bal = await GC.balances(pool, cards.map((c) => c.id));
+    sendGiftCode(req.salon.id, cards[0].recipient_email, { recipientName: cards[0].recipient_name, cards: cards.map((c) => ({ code: c.code, left: GC.euros(bal[c.id].balance) })), accountUrl: compteLink(req, { email }) })
+      .catch((err) => console.error('[gift] code non renvoyé :', err.message));
+  }
+  res.json({ ok: true });
 }));
 
 /** Avant de lancer le terminal pour le complément : garde la part « carte cadeau » quelques minutes pour cette demande. */

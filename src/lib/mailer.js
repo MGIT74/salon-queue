@@ -188,16 +188,41 @@ async function sendLoyaltyActivation(salonId, to, info) {
   });
 }
 
+/** QR code d'une carte cadeau dans un email : image jointe (affichée dans le texte) + la balise qui la montre. */
+function giftQr(code, i = 0) {
+  const S = require('./giftScan'), scan = S.toScan(code), cid = 'carte-cadeau-' + i + '@thebarberone';
+  return scan ? { files: [{ filename: 'carte-cadeau.png', content: S.qrPng(scan, 8), contentType: 'image/png', cid }],
+    img: `<p><img src="cid:${cid}" width="160" height="160" alt="QR code à montrer à la caisse"></p>` } : { files: [], img: '' };
+}
+/** Les emails du salon sont-ils configurés ? */
+async function mailReady(salonId) { try { await getTransport(salonId, { force: true }); return true; } catch (e) { return false; } }
+
+/** Client sans son code : ses cartes, leur solde, le code et le QR code. */
+async function sendGiftCode(salonId, to, info) {
+  const { tx, from, salon } = await getTransport(salonId, { force: true });
+  const url = info.accountUrl || '', q = info.cards.map((c, i) => giftQr(c.code, i));
+  await tx.sendMail({
+    from, to, attachments: [].concat(...q.map((x) => x.files)),
+    subject: 'Votre carte cadeau : code et solde — ' + salon,
+    text: `Bonjour ${info.recipientName},\n\n` + info.cards.map((c) => `Il vous reste : ${c.left}\nVotre code : ${c.code}\n`).join('\n') + `\nMontrez ce code à la caisse.\n` + (url ? `\nVoir ma carte : ${url}\n` : '') + `\n${salon}`,
+    html: `<p>Bonjour ${h(info.recipientName)},</p>` + info.cards.map((c, i) => `<p style="font-size:18px">Il vous reste <strong>${h(c.left)}</strong></p>` +
+            `<p style="font-size:20px;font-weight:700;letter-spacing:2px">${h(c.code)}</p>` + q[i].img).join('') +
+          `<p>Montrez ce code à la caisse.</p>` +
+          (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Voir ma carte</a></p>` : '') + `<p>${h(salon)}</p>`
+  });
+}
+
 async function sendGiftConfirmation(salonId, to, info) {
   const { tx, from, salon } = await getTransport(salonId, { force: true });
   // Carte en crédit : on la dépense en plusieurs fois. En ligne : compte client ouvert avec CET email (la carte y apparaît
   // toute seule). Au salon : le code, à la caisse ou à la borne. info.left : solde actuel (renvoi du code après usage).
   const url = info.accountUrl || '', items = (info.items || []).map((it) => `${it.quantity} × ${it.item_name}`).join(', ');
-  const left = info.leftEur && info.leftEur !== info.amountEur ? info.leftEur : '';
+  const qr = giftQr(info.code), left = info.leftEur && info.leftEur !== info.amountEur ? info.leftEur : '';
   const online = 'connectez-vous à votre compte client (ou créez-le) avec cette adresse email : votre solde y apparaît dans « Ma carte cadeau ». Choisissez-la au moment de confirmer votre rendez-vous.';
   await tx.sendMail({
     from,
     to,
+    attachments: qr.files,
     subject: 'Votre carte cadeau — ' + salon,
     text: `Bonjour ${info.recipientName},\n\n` +
           `Une carte cadeau de ${info.amountEur} vous a été offerte chez ${salon} !\n` + (left ? `Il vous reste ${left}.\n` : '') + (items ? `Pensée pour : ${items}\n` : '') +
@@ -208,7 +233,7 @@ async function sendGiftConfirmation(salonId, to, info) {
     html: `<p>Bonjour ${h(info.recipientName)},</p>` +
           `<p>Une carte cadeau de <strong>${h(info.amountEur)}</strong> vous a été offerte chez ${h(salon)} !</p>` +
           (left ? `<p>Il vous reste <strong>${h(left)}</strong>.</p>` : '') + (items ? `<p>Pensée pour : ${h(items)}</p>` : '') +
-          `<p style="font-size:20px;font-weight:700;letter-spacing:2px">${h(info.code)}</p>` +
+          `<p style="font-size:20px;font-weight:700;letter-spacing:2px">${h(info.code)}</p>` + qr.img +
           `<p>Vous pouvez la dépenser en plusieurs fois : le reste est gardé pour la prochaine fois.</p>` +
           `<p><strong>En ligne</strong> : ${h(online)}</p>` +
           (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Voir ma carte et réserver</a></p>` : '') +
@@ -238,15 +263,15 @@ async function sendGiftUsed(salonId, to, info) {
 /** Nouvel achat ajouté sur la carte qu'il a déjà : même code, nouveau solde. */
 async function sendGiftTopUp(salonId, to, info) {
   const { tx, from, salon } = await getTransport(salonId, { force: true });
-  const url = info.accountUrl || '';
+  const url = info.accountUrl || '', qr = giftQr(info.code);
   await tx.sendMail({
-    from, to,
+    from, to, attachments: qr.files,
     subject: info.added + ' ajoutés sur votre carte cadeau — ' + salon,
     text: `Bonjour ${info.recipientName},\n\n${info.added} viennent d'être ajoutés sur votre carte cadeau chez ${salon} !\n\nIl vous reste : ${info.left}\nVotre code ne change pas : ${info.code}\n` +
           (url ? `\nVoir ma carte et réserver : ${url}\n` : '') + `\n${salon}`,
     html: `<p>Bonjour ${h(info.recipientName)},</p><p><strong>${h(info.added)}</strong> viennent d'être ajoutés sur votre carte cadeau chez ${h(salon)} !</p>` +
           `<p style="font-size:18px">Il vous reste <strong>${h(info.left)}</strong></p>` +
-          `<p>Votre code ne change pas : <strong style="font-size:20px;letter-spacing:2px">${h(info.code)}</strong></p>` +
+          `<p>Votre code ne change pas : <strong style="font-size:20px;letter-spacing:2px">${h(info.code)}</strong></p>` + qr.img +
           (url ? `<p><a href="${h(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Voir ma carte et réserver</a></p>` : '') +
           `<p>${h(salon)}</p>`
   });
@@ -570,7 +595,7 @@ async function sendCustomClientEmail(salonId, to, clientName, subject, message) 
 }
 
 module.exports = {
-  sendTurnSoon, sendTest, sendGiftConfirmation, sendGiftUsed, sendGiftTopUp, sendLoyaltyActivation, sendAppointmentConfirmation, sendGroupAppointmentConfirmation,
+  sendTurnSoon, sendTest, sendGiftConfirmation, sendGiftUsed, sendGiftTopUp, sendGiftCode, mailReady, sendLoyaltyActivation, sendAppointmentConfirmation, sendGroupAppointmentConfirmation,
   sendAppointmentReminder, sendAppointmentCancelledByAdmin, sendAppointmentRescheduled, sendAppointmentServicesChanged, sendBookingCode,
   sendClientVerificationEmail, sendClientPasswordReset, sendClientSecurityNotice, sendAdminEmailVerification, sendSalonClosureNotice, sendCustomClientEmail, invalidateTransport, emailsPaused, forceSend
 };

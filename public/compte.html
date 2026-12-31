@@ -37,7 +37,7 @@
   .salon-switch-wrap select { font-family: inherit; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--fill); border: none; border-radius: 10px; padding: 8px 12px; max-width: 100%; }
   html.auth-checking #auth-layout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=73">
+<link rel="stylesheet" href="/app.css?v=74">
 <script>
   // Applique tout de suite la couleur du salon si on l'a déjà vue lors
   // d'une visite précédente (cache localStorage par salon), plutôt que
@@ -198,6 +198,7 @@
   .gift-left { display: flex; flex-direction: column; gap: 2px; }
   .gift-left span { font-size: 14px; color: var(--grey); } .gift-left b { font-size: 46px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .gift-left small { font-size: 13.5px; color: var(--grey); }
   .gift-card .gift-code { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; background: var(--fill); border-radius: 12px; padding: 13px 14px; }
+  .gift-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; font-size: 13.5px; color: var(--grey); } .gift-qr svg { width: 168px; height: 168px; border-radius: 14px; }
   .gift-code span { font-size: 13.5px; color: var(--grey); } .gift-code b { font-size: 16px; letter-spacing: .08em; white-space: nowrap; }
   .gift-card .gift-use-btn { display: block; width: 100%; min-height: 50px; margin-top: 12px; background: var(--accent); color: #fff; border: none; border-radius: 99px; font-family: inherit; font-size: 15.5px; font-weight: 600; cursor: pointer; }
   .gift-card .gift-use-btn:active { transform: scale(.98); }
@@ -1598,6 +1599,11 @@ function submitBookGroup() {
  * Carte cadeau en crédit : ce qu'il reste en grand, le code pour la caisse, et l'historique (achat, dépenses, corrections).
  * Une carte terminée ou bloquée n'est plus utile ici : elle n'est pas affichée.
  */
+function giftQrSvg(rows) {
+  var d = ''; rows.forEach(function (r, y) { for (var x = 0; x < r.length; x++) if (r[x] === '1') d += 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z'; });
+  var n = rows.length + 8;
+  return '<svg role="img" aria-label="QR code de la carte cadeau" viewBox="0 0 ' + n + ' ' + n + '" shape-rendering="crispEdges"><rect width="' + n + '" height="' + n + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+}
 function usableGiftCards() { return myGiftCards.filter(function (g) { return g.available_cents > 0; }); }
 function renderGiftCards(giftCards) {
   myGiftCards = giftCards;
@@ -1613,6 +1619,7 @@ function renderGiftCards(giftCards) {
         '<div class="gift-left"><span>Il vous reste</span><b>' + eur(g.balance_cents) + '</b>' +
           (g.held_cents > 0 ? '<small>dont ' + eur(g.held_cents) + ' mis de côté pour votre rendez-vous</small>' : '') + '</div>' +
         '<div class="gift-code"><span>Code pour la caisse</span><b>' + esc(code.length === 8 ? code.slice(0, 4) + ' ' + code.slice(4) : code) + '</b></div>' +
+        (g.qr ? '<div class="gift-qr">' + giftQrSvg(g.qr) + '<span>À montrer à la caisse</span></div>' : '') +
         (g.available_cents > 0 ? '<button class="gift-use-btn" onclick="bookWithGift(\'' + g.id + '\')">Prendre rendez-vous</button>' : '') +
       '</div></div>' +
       '<div class="gift-moves">' + g.moves.map(function (m, i) {
