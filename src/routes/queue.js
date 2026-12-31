@@ -465,8 +465,8 @@ async function validateCheckin(salonId, body, opts = {}) {
   // Code de carte cadeau déjà vérifié à la borne : rattaché au passage, la caisse ne le redemandera pas.
   let giftCardId = null;
   if (body.gift_code && !opts.noGift) {
-    const [[card]] = await pool.query('SELECT id FROM gift_cards WHERE salon_id = ? AND code = ? AND voided_at IS NULL', [salonId, GC.normCode(body.gift_code)]);
-    if (!card) return { status: 404, error: 'Carte cadeau introuvable pour ce salon' };
+    const card = await GC.findCard(pool, salonId, { code: GC.normCode(body.gift_code) });
+    if (!card || card.voided_at) return { status: 404, error: 'Carte cadeau introuvable pour ce salon' };
     giftCardId = card.id;
   }
 

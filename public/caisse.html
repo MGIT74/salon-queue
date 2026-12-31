@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=72">
+<link rel="stylesheet" href="/app.css?v=73">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -1524,7 +1524,7 @@
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/cash-change.js?v=3"></script>
-<script src="/gift-card.js?v=1"></script>
+<script src="/gift-card.js?v=2"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script>requireSalonInUrl("Pour utiliser la caisse, ouvrez le lien de votre salon.");</script>
 <script>
@@ -6586,10 +6586,10 @@ function openGiftCard() {
 function openGiftSell(line) {
   // Le coiffeur sélectionné est celui qui a vendu la carte (historique, chiffre de vente).
   if (!activeBarberId) { toast('Veuillez sélectionner votre profil (bulle coiffeur) avant de vendre une carte cadeau', true); return; }
-  GiftCard.sell(line ? Object.assign({ cents: line.unit_price_cents }, line.gift_to) : null).then(function (r) {
+  GiftCard.sell(line ? Object.assign({ cents: line.unit_price_cents }, line.gift_to) : null, function (q) { return barberApi('/api/sales/gift-cards/existing', { method: 'POST', body: q }); }).then(function (r) {
     if (!r) return;
     if (!line) { line = { item_type: 'product', item_id: null, item_name: 'Carte cadeau', quantity: 1, barber_id: activeBarberId, gift_card: true }; ticket.push(line); }
-    line.unit_price_cents = r.cents; line.gift_to = { name: r.name, phone: r.phone, email: r.email };
+    line.unit_price_cents = r.cents; line.gift_to = { name: r.name, phone: r.phone, email: r.email, topUp: r.topUp };
     renderTicket(ticket.length - 1);
   });
 }
@@ -6615,7 +6615,7 @@ function pay(method, cashCents, received, giftPay) {
   if (method === 'partage' && cashCents === undefined) { askSplitCash(); return; }
 
   var giftLine = ticketGiftLine();
-  var gift = giftLine ? { recipient_name: giftLine.gift_to.name, recipient_phone: giftLine.gift_to.phone, recipient_email: giftLine.gift_to.email } : null;
+  var gift = giftLine ? { recipient_name: giftLine.gift_to.name, recipient_phone: giftLine.gift_to.phone, recipient_email: giftLine.gift_to.email, top_up: giftLine.gift_to.topUp || undefined } : null;
   if (gift && discountPlan().total > 0) { toast('Pas de remise avec une carte cadeau : retirez la remise.', true); return; }
   // total : le ticket. due : ce qu'il reste à encaisser une fois la carte cadeau déduite (tout, s'il n'y en a pas).
   var total = ticketTotal(), due = total - (giftPay ? giftPay.cents : 0);
@@ -6918,8 +6918,9 @@ function finalizeSale(saleCtx) {
     document.getElementById('tpe-actions-save').style.display = 'none';
     document.getElementById('tpe-overlay').classList.remove('on');
     // Carte cadeau vendue : son code est imprimé à la suite du ticket (bon détachable).
-    var giftCoupon = (r.gift && r.gift.code) ? {
-      code: r.gift.code, recipient_name: saleCtx.gift && saleCtx.gift.recipient_name,
+    // Ajoutée sur une carte existante : le bon le dit, sans le code (celui qui offre ne doit pas pouvoir dépenser le reste).
+    var giftCoupon = (r.gift && (r.gift.code || r.gift.topped_up)) ? {
+      code: r.gift.code || null, recipient_name: r.gift.recipient_name || (saleCtx.gift && saleCtx.gift.recipient_name),
       items: [], amount_cents: saleCtx.soldTicket.reduce(function (a, l) { return a + (l.gift_card ? l.unit_price_cents : 0); }, 0)
     } : null;
     // Monnaie : rappelée en haut du reçu juste après la vente (à l'écran seulement, pas sur le ticket imprimé ni réaffiché).
@@ -6932,7 +6933,7 @@ function finalizeSale(saleCtx) {
     // le client repart sans son code et personne ne s'en aperçoit avant
     // qu'il ne rappelle pour se plaindre.
     if (r.gift && !r.gift.email_sent) {
-      toast('⚠️ Email du code cadeau NON envoyé - notez ce code pour le client : ' + r.gift.code, true);
+      toast(r.gift.topped_up ? '⚠️ Email NON envoyé : dites au client que le crédit est sur sa carte, avec le même code.' : '⚠️ Email du code cadeau NON envoyé - notez ce code pour le client : ' + r.gift.code, true);
     }
     // Paiement en espèces : impression automatique du ticket, ce qui
     // déclenche aussi l'ouverture du tiroir-caisse si l'imprimante est
@@ -7273,8 +7274,8 @@ function giftCouponHtml(g, salonName, whenDate) {
     '<div class="rline"><span>Valeur</span><span>' + eur(g.amount_cents) + '</span></div>' +
     '<div class="rline"><span>Acheté le</span><span>' + whenDate.toLocaleDateString('fr-FR') + '</span></div>' +
     '<div class="rsep"></div>' +
-    '<div class="rlegal-line" style="text-align:center">Votre code</div>' +
-    '<div class="rgift-code">' + esc(g.code) + '</div>' +
+    (g.code ? '<div class="rlegal-line" style="text-align:center">Votre code</div><div class="rgift-code">' + esc(g.code) + '</div>'
+      : '<div class="rlegal-line" style="text-align:center"><b>Ajouté sur votre carte.</b><br>Votre code ne change pas.</div>') +
     '<div class="rsep"></div>' +
     '<div class="rlegal-line" style="text-align:center">À dépenser en une ou plusieurs fois.<br>Au salon : donnez ce code à la caisse.<br>En ligne : avec votre compte client.</div>' +
     '<div class="rlegal-line" style="text-align:center;margin-top:8px">Bonne coupe !</div>';
@@ -7459,7 +7460,7 @@ function buildReceiptText(lines, total, method, o) {
 
   // Carte cadeau vendue : bon détachable avec le code, à la suite du ticket.
   // Thermique (ESC/POS) : coupe du papier entre les deux, code en double taille.
-  if (o.gift && o.gift.code) {
+  if (o.gift) {
     var ESC = o.escpos;
     if (ESC) out.push('\n\x1D\x56\x42\x00');           // GS V 66 0 : coupe -> le bon se détache
     else out.push(center('- - - - - - - - - - - - - -'), '');
@@ -7474,8 +7475,9 @@ function buildReceiptText(lines, total, method, o) {
     out.push(twoCols('Valeur', money(o.gift.amount_cents)));
     out.push(twoCols('Acheté le', o.whenDate.toLocaleDateString('fr-FR')));
     out.push(sep());
-    out.push(center('Votre code'));
-    if (ESC) out.push('\x1B\x61\x01\x1D\x21\x11\x1B\x45\x01' + o.gift.code + '\x1B\x45\x00\x1D\x21\x00\x1B\x61\x00');
+    out.push(center(o.gift.code ? 'Votre code' : 'Ajouté sur votre carte.'));
+    if (!o.gift.code) out.push(center('Votre code ne change pas.'));
+    else if (ESC) out.push('\x1B\x61\x01\x1D\x21\x11\x1B\x45\x01' + o.gift.code + '\x1B\x45\x00\x1D\x21\x00\x1B\x61\x00');
     else out.push(center(o.gift.code.split('').join(' ')));
     out.push(sep());
     out.push(center('A dépenser en plusieurs fois.'));

@@ -52,7 +52,7 @@ check('pas de ligne « Pour » vide', !/\nPour\s*\n/.test(t2) && !/Pour /.test(t
 check('prestations longues : repliées sans dépasser', t2.slice(t2.indexOf('CARTE CADEAU')).split('\n').filter((l) => !/[\x1B\x1D]/.test(l)).every((l) => l.length <= 32) && /2 x Soin visage/.test(t2));
 
 console.log('\n[E] Branchements dans la caisse');
-check('vente -> le code du serveur est transmis au reçu', /r\.gift && r\.gift\.code/.test(src) && /gift: giftCoupon/.test(src));
+check('vente -> le code du serveur est transmis au reçu', /r\.gift && \(r\.gift\.code \|\| r\.gift\.topped_up\)/.test(src) && /gift: giftCoupon/.test(src));
 check('bouton Imprimer -> bon + mode ESC/POS transmis', /gift: ctx\.gift, giftUse: ctx\.giftUse, escpos: cfg\.tpe_print_mode !== 'text'/.test(src));
 check('aperçu à l\'écran : bon affiché', /opts\.gift \? giftCouponHtml\(/.test(src));
 

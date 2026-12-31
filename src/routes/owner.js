@@ -421,7 +421,7 @@ router.get('/gift-cards', requireAdmin, wrap(async (req, res) => {
      FROM gift_cards g
      LEFT JOIN sales s ON s.id = g.sale_id
      LEFT JOIN barbers b ON b.id = s.barber_id
-     WHERE g.salon_id = ? ORDER BY g.created_at DESC LIMIT 300`,
+     WHERE g.salon_id = ? AND g.merged_into IS NULL ORDER BY g.created_at DESC LIMIT 300`,
     [req.salon.id]
   );
   const bal = await GC.balances(pool, rows.map((g) => g.id)), moves = await GC.history(pool, rows.map((g) => g.id));
@@ -438,7 +438,7 @@ router.get('/gift-cards', requireAdmin, wrap(async (req, res) => {
         recipient_name: g.recipient_name,
         recipient_email: g.recipient_email,
         recipient_phone: g.recipient_phone,
-        amount_cents: g.amount_cents,
+        amount_cents: (moves[g.id] || []).reduce((a, m) => a + (m.kind === 'load' ? m.amount_cents : 0), 0) || g.amount_cents,   // tout ce qui a été acheté dessus
         balance_cents: bal[g.id].balance, held_cents: bal[g.id].held,
         moves: moves[g.id] || [],
         items,
@@ -468,6 +468,26 @@ router.post('/gift-cards/:id/void', requireAdmin, wrap(async (req, res) => {
   logActivity(req.salon.id, nowVoided ? 'gift_card_void' : 'gift_card_restore',
     'Bon cadeau ' + (gift.amount_cents / 100).toFixed(2) + ' € pour ' + gift.recipient_name + ' ' + (nowVoided ? 'désactivé' : 'réactivé'));
   res.json({ ok: true, voided: nowVoided });
+}));
+
+/** Regroupe sur cette carte toutes les autres cartes actives du même email : un seul solde, tous les codes restent bons. */
+router.post('/gift-cards/:id/merge', requireAdmin, wrap(async (req, res) => {
+  let card, n, left;
+  try {
+    await withCashLock(req.salon.id, async (db) => {
+      card = await GC.lockCard(db, req.salon.id, { id: req.params.id });
+      if (!card) throw new HttpError(404, 'Carte cadeau introuvable');
+      if (card.voided_at) throw new HttpError(409, 'Cette carte est bloquée.');
+      n = await GC.mergeInto(db, req.salon.id, card, "l'admin");
+      if (!n) throw new HttpError(409, 'Aucune autre carte active avec cet email.');
+    });
+  } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+  left = (await GC.balanceOf(pool, card.id)).balance;
+  logActivity(req.salon.id, 'gift_card_merge', (n + 1) + ' cartes cadeaux de ' + card.recipient_name + ' regroupées, reste ' + GC.euros(left));
+  res.json({ ok: true, balance_cents: left });
 }));
 
 /** Suppression définitive d'un bon cadeau (perd son historique). */
@@ -748,7 +768,7 @@ router.get('/client-marketing', requireAdminOrBarber, wrap(async (req, res) => {
 
   const [allGifts] = await pool.query(
     'SELECT id, recipient_name, recipient_phone, recipient_email, amount_cents, items_json, used_at, voided_at, created_at ' +
-    'FROM gift_cards WHERE salon_id = ? ORDER BY created_at DESC',
+    'FROM gift_cards WHERE salon_id = ? AND merged_into IS NULL ORDER BY created_at DESC',
     [req.salon.id]
   );
   const relevantGifts = allGifts.filter((g) => {

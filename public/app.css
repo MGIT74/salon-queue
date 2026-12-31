@@ -1077,6 +1077,7 @@ body .tfx > button { transition: color .25s ease, transform .1s ease; }
 .gc-f { display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; color: var(--grey); }
 .gc-f input { height: 52px; border-radius: 12px; padding: 0 16px; background: var(--fill); color: var(--ink); font: inherit; font-size: 16px; font-weight: 500; }
 .gc-f #gc-code { height: 84px; border-radius: 16px; text-align: center; font-size: 30px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.gc-has { display: flex; flex-direction: column; gap: 2px; padding: 16px; border-radius: 14px; background: var(--fill); font-size: 15px; } .gc-has b { font-size: 20px; } .gc-has span { color: var(--grey); overflow-wrap: anywhere; } .gc-has + .cc-go + .cc-go { margin-top: -10px; }
 .gc-err { color: var(--red); font-size: 15px; } .gc-err:empty { display: none; } .gc-wait { margin: 0; color: var(--grey); }
 .gc-bal { display: flex; flex-direction: column; gap: 2px; } .gc-bal span { font-size: 16px; color: var(--grey); } .gc-bal strong { font-size: 56px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; } .gc-bal small { font-size: 14.5px; color: var(--grey); }
 .gc-rows { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--sep); padding-top: 18px; }
