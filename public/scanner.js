@@ -66,6 +66,7 @@ var BarcodeScanner = (function () {
     done = opts.onCode || null;
     el.querySelector('.bcs-title').textContent = opts.title || 'Scanner un code-barres';
     el.querySelector('.bcs-tip').textContent = opts.tip || 'Visez le code-barres du produit';
+    el.querySelector('.bcs-frame').style.height = opts.square ? '260px' : '';
     el.classList.add('on');
     var video = el.querySelector('video');
     if (!('BarcodeDetector' in window)) {

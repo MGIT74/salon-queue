@@ -42,7 +42,7 @@
   html.agenda-mode #nav-caisse, html.agenda-mode #nav-cloture, html.agenda-mode #conn-btn { display: none !important; }
   html:not(.agenda-mode) #nav-logout { display: none !important; }
 </style>
-<link rel="stylesheet" href="/app.css?v=73">
+<link rel="stylesheet" href="/app.css?v=74">
 <style>
   html, body { min-height: 100%; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 40px; }
@@ -1062,6 +1062,7 @@
   .receipt-box .rgive { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid #d5d5da; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   .receipt-box .rgive span { font-size: 18px; font-weight: 600; } .receipt-box .rgive strong { font-size: 38px; line-height: 1; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
   .receipt-box .rgift-cut { text-align: center; color: #888; font-size: 12px; margin: 14px 0 10px; }
+  .receipt-box .rgift-bars { display: block; width: 246px; max-width: 100%; height: 56px; margin: 8px auto 10px; }
   .receipt-box .rgift-code { text-align: center; font-weight: 800; font-size: 26px; letter-spacing: 4px; margin: 6px 0; }
   .receipt-box .rline span { flex: 1; text-align: right; }
   .receipt-box .rline span:first-child { text-align: left; }
@@ -1524,7 +1525,8 @@
 <script src="/queue-sim.js?v=1"></script>
 <script src="/staff-group.js?v=7"></script>
 <script src="/cash-change.js?v=3"></script>
-<script src="/gift-card.js?v=2"></script>
+<script src="/gift-card.js?v=3"></script>
+<script src="/scanner.js?v=2"></script>
 <script src="/autorefresh.js?v=3"></script>
 <script>requireSalonInUrl("Pour utiliser la caisse, ouvrez le lien de votre salon.");</script>
 <script>
@@ -5310,6 +5312,7 @@ document.addEventListener('keydown', function (e) {
 
 function handleScannedBarcode(code) {
   var product = catalog.products.find(function (p) { return p.barcode === code; });
+  if (!product && /^77\d{14}$/.test(code)) { openGiftCard(code); return; }   // carte cadeau (voir src/lib/giftScan.js)
   if (!product) {
     toast('Aucun produit ne correspond à ce code (' + code + ')', true);
     return;
@@ -6568,26 +6571,36 @@ function ticketLinkedGift() {
   var q = (pendingPayments || []).concat(queue || []).find(function (x) { return x.id === ticketQueueId; });
   return q && q.gift_card && q.gift_card.explicit ? q.gift_card : null;
 }
-function openGiftCard() {
+/** code : carte déjà scannée (hors pop-up). Ticket vide : son solde. Ticket rempli : payer avec elle. */
+function openGiftCard(code) {
   if (paymentInFlight) return;
   var line = ticketGiftLine();
+  if (code && (!ticket.length || line)) return openGiftBalance(code);
   if (!ticket.length || line) return openGiftSell(line);
   if (ticket.some(function (l) { return l.credit_barber_id; })) { toast('Une recharge de crédit coiffeur ne se paie pas avec une carte cadeau.', true); return; }
   var total = ticketTotal();
   if (total <= 0) { toast('Rien à payer sur ce ticket.', true); return; }
   var queueId = ticketQueueId;
-  GiftCard.pay({ total: total, linked: !!ticketLinkedGift(), check: function (q) { return barberApi('/api/sales/gift-cards/check', { method: 'POST', body: q.code ? { code: q.code, queue_id: queueId } : { queue_id: queueId } }); } })
+  GiftCard.pay({ total: total, code: code, linked: !code && !!ticketLinkedGift(), check: function (q) { return barberApi('/api/sales/gift-cards/check', { method: 'POST', body: q.code ? { code: q.code, queue_id: queueId } : { queue_id: queueId } }); } })
     .then(function (r) {
       if (!r) return;
       if (ticketTotal() !== total || ticketQueueId !== queueId) { toast('Le ticket a changé entre-temps : recommencez l\'encaissement.', true); return; }
       pay(r.method, undefined, undefined, { code: r.code, cents: r.cents });
     });
 }
+/** Le client demande combien il lui reste : rien n'est vendu ni débité. */
+function openGiftBalance(code) {
+  GiftCard.balance({ code: code,
+    check: function (c) { return barberApi('/api/sales/gift-cards/check', { method: 'POST', body: { code: c, with_moves: true } }); },
+    send: function (m) { return barberApi('/api/sales/gift-cards/send-code', { method: 'POST', body: { email: m } }); }
+  }).then(function (r) { if (r === 'sell') openGiftSell(null); });
+}
 function openGiftSell(line) {
   // Le coiffeur sélectionné est celui qui a vendu la carte (historique, chiffre de vente).
-  if (!activeBarberId) { toast('Veuillez sélectionner votre profil (bulle coiffeur) avant de vendre une carte cadeau', true); return; }
+  if (!activeBarberId) { if (!line) openGiftBalance(); toast('Veuillez sélectionner votre profil (bulle coiffeur) avant de vendre une carte cadeau', true); return; }
   GiftCard.sell(line ? Object.assign({ cents: line.unit_price_cents }, line.gift_to) : null, function (q) { return barberApi('/api/sales/gift-cards/existing', { method: 'POST', body: q }); }).then(function (r) {
     if (!r) return;
+    if (r.balance) { openGiftBalance(); return; }
     if (!line) { line = { item_type: 'product', item_id: null, item_name: 'Carte cadeau', quantity: 1, barber_id: activeBarberId, gift_card: true }; ticket.push(line); }
     line.unit_price_cents = r.cents; line.gift_to = { name: r.name, phone: r.phone, email: r.email, topUp: r.topUp };
     renderTicket(ticket.length - 1);
@@ -6920,7 +6933,7 @@ function finalizeSale(saleCtx) {
     // Carte cadeau vendue : son code est imprimé à la suite du ticket (bon détachable).
     // Ajoutée sur une carte existante : le bon le dit, sans le code (celui qui offre ne doit pas pouvoir dépenser le reste).
     var giftCoupon = (r.gift && (r.gift.code || r.gift.topped_up)) ? {
-      code: r.gift.code || null, recipient_name: r.gift.recipient_name || (saleCtx.gift && saleCtx.gift.recipient_name),
+      code: r.gift.code || null, scan: r.gift.scan || null, bars: r.gift.bars || null, recipient_name: r.gift.recipient_name || (saleCtx.gift && saleCtx.gift.recipient_name),
       items: [], amount_cents: saleCtx.soldTicket.reduce(function (a, l) { return a + (l.gift_card ? l.unit_price_cents : 0); }, 0)
     } : null;
     // Monnaie : rappelée en haut du reçu juste après la vente (à l'écran seulement, pas sur le ticket imprimé ni réaffiché).
@@ -7274,7 +7287,7 @@ function giftCouponHtml(g, salonName, whenDate) {
     '<div class="rline"><span>Valeur</span><span>' + eur(g.amount_cents) + '</span></div>' +
     '<div class="rline"><span>Acheté le</span><span>' + whenDate.toLocaleDateString('fr-FR') + '</span></div>' +
     '<div class="rsep"></div>' +
-    (g.code ? '<div class="rlegal-line" style="text-align:center">Votre code</div><div class="rgift-code">' + esc(g.code) + '</div>'
+    (g.code ? '<div class="rlegal-line" style="text-align:center">Votre code</div><div class="rgift-code">' + esc(g.code) + '</div>' + (g.bars ? GiftCard.barcode(g.bars) : '')
       : '<div class="rlegal-line" style="text-align:center"><b>Ajouté sur votre carte.</b><br>Votre code ne change pas.</div>') +
     '<div class="rsep"></div>' +
     '<div class="rlegal-line" style="text-align:center">À dépenser en une ou plusieurs fois.<br>Au salon : donnez ce code à la caisse.<br>En ligne : avec votre compte client.</div>' +
@@ -7479,6 +7492,9 @@ function buildReceiptText(lines, total, method, o) {
     if (!o.gift.code) out.push(center('Votre code ne change pas.'));
     else if (ESC) out.push('\x1B\x61\x01\x1D\x21\x11\x1B\x45\x01' + o.gift.code + '\x1B\x45\x00\x1D\x21\x00\x1B\x61\x00');
     else out.push(center(o.gift.code.split('').join(' ')));
+    // Code-barres (Code 128, chiffres par paires) : centré, 80 points de haut, barres de 2 points -> tient sur un rouleau de 58 mm.
+    if (ESC && o.gift.scan) out.push('\x1B\x61\x01\x1D\x48\x00\x1D\x68\x50\x1D\x77\x02\x1D\x6B\x49' + String.fromCharCode(2 + o.gift.scan.length / 2) + '{C' +
+      o.gift.scan.match(/../g).map(function (p) { return String.fromCharCode(Number(p)); }).join('') + '\x1B\x61\x00');
     out.push(sep());
     out.push(center('A dépenser en plusieurs fois.'));
     out.push(center('Au salon : code à la caisse.'));

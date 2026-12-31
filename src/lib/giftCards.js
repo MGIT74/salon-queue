@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const scan = require('./giftScan');
 const { pool, utcIso } = require('../db');
 
 /**
@@ -17,8 +18,8 @@ function generateCode() {
   for (let i = 0; i < 8; i++) code += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
   return code;
 }
-/** « k7mp 4xwd » ou « K7MP-4XWD » -> « K7MP4XWD ». */
-const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+/** « k7mp 4xwd » ou « K7MP-4XWD » -> « K7MP4XWD » ; les 16 chiffres d'un code scanné -> le même code. */
+const normCode = (c) => scan.fromScan(c) || String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 
 /**
  * RDV qui met de l'argent de côté, tant qu'il est vraiment à venir ou pas encore encaissé. Calculé (rien à « libérer ») :

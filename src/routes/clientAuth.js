@@ -401,7 +401,7 @@ router.get('/me', requireClient, wrap(async (req, res) => {
       let items = [];
       try { items = JSON.parse(g.items_json || '[]'); } catch (e) { items = []; }
       return {
-        id: g.id, code: g.code, amount_cents: g.amount_cents,
+        id: g.id, code: g.code, qr: g.voided_at ? null : qrRows(g.code), amount_cents: g.amount_cents,
         // Seulement le nom et la quantité - jamais le prix unitaire de
         // chaque article, qui n'a pas à être visible du bénéficiaire
         // (seul le montant total du cadeau est pertinent pour lui).
@@ -413,6 +413,9 @@ router.get('/me', requireClient, wrap(async (req, res) => {
     })
   });
 }));
+
+/** QR code de la carte cadeau (lignes de 0 et de 1), que le client montre à la caisse. */
+function qrRows(code) { const S = require('../lib/giftScan'), s = S.toScan(code); return s ? S.qr(s) : null; }
 
 router.put('/me', requireClient, wrap(async (req, res) => {
   const { name, email, phone, new_password, current_password } = req.body;
